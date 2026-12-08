@@ -39,14 +39,18 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (cairo_surface_t, cairo_surface_destroy)
  */
 #define PHOSH_UTIL_BUILD_KEYBINDING(actions, builder, settings, key, callback) \
   G_STMT_START {                                                        \
-    GStrv _bindings = g_settings_get_strv (settings, key);              \
-    for (int i = 0; _bindings[i]; i++) {                                \
-      GActionEntry _entry = { .name = _bindings[i], .activate = callback }; \
-      g_array_append_val (actions, _entry);                             \
-      g_strv_builder_take (builder, _bindings[i]);                      \
+    g_autoptr (GSettingsSchema) _schema = NULL;                         \
+    g_object_get (settings, "settings-schema", &_schema, NULL);         \
+    if (_schema && g_settings_schema_has_key (_schema, key)) {          \
+      GStrv _bindings = g_settings_get_strv (settings, key);            \
+      for (int i = 0; _bindings[i]; i++) {                              \
+        GActionEntry _entry = { .name = _bindings[i], .activate = callback }; \
+        g_array_append_val (actions, _entry);                           \
+        g_strv_builder_take (builder, _bindings[i]);                    \
+      }                                                                 \
+      /* Free container but keep individual strings for action_names */ \
+      g_free (_bindings);                                               \
     }                                                                   \
-    /* Free container but keep individual strings for action_names */   \
-    g_free (_bindings);                                                 \
   } G_STMT_END
 
 void             phosh_cp_widget_destroy (void *widget);

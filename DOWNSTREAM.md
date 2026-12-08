@@ -15,7 +15,9 @@ The name Phosh belongs to the upstream project. This project is not affiliated w
 
 - `src/libphosh-abi.dump` is present in the tree. Upstream excludes it from release archives via `.gitattributes`.
 - README, `DOWNSTREAM.md`, `AGENTS.md` are Omnipha-specific.
-- No functional code changes yet. Record every future deviation here.
+- `debian/control`: allow `libevince-dev | libevince-gtk3-dev` for Debian trixie build-dep compatibility.
+- `meson.build`: relax `dconf` dependency from `>= 0.49` to `>= 0.40` (Debian trixie ships `0.40.0`).
+- `src/util.h`: check `g_settings_schema_has_key()` in `PHOSH_UTIL_BUILD_KEYBINDING` so missing GNOME 49 `org.gnome.shell.keybindings` keys (e.g. `screen-brightness-up`) do not abort on GNOME 48 / Debian trixie.
 
 ## Following upstream
 
