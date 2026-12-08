@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+
+  <flags id="mobi.phosh.plugins.caffeine-quick-setting.PhoshCaffeineInhibitModeFlags">
+    <value nick="idle" value="1"/>
+    <value nick="suspend" value="2"/>
+  </flags>
+
+  <schema id="mobi.phosh.plugins.caffeine-quick-setting"
+          path="/mobi/phosh/plugins/caffeine-quick-setting/">
+    <key name="intervals" type="au">
+      <default>[120, 300, 900, 4294967295]</default>
+      <summary>Time intervals for which caffeine can remain on</summary>
+      <description>
+        Various time interval options, during which caffeine will stay on, in seconds.
+      </description>
+    </key>
+
+    <key name="selected-index" type="u">
+      <default>3</default>
+      <summary>Index of selected interval</summary>
+      <description>
+        Corresponding index of the selected interval. If out of bounds,
+        default value of infinity is selected.
+      </description>
+    </key>
+
+    <key name="mode" flags="mobi.phosh.plugins.caffeine-quick-setting.PhoshCaffeineInhibitModeFlags">
+      <default>["idle","suspend"]</default>
+      <summary>What to inhibit</summary>
+      <description>
+        What caffeine should inhibit when enabled.
+      </description>
+    </key>
+  </schema>
+</schemalist>

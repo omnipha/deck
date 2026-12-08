@@ -1,0 +1,1419 @@
+# Polish translation for phosh.
+# Copyright © 2022-2023 the phosh authors.
+# This file is distributed under the same license as the phosh package.
+# Piotr Drąg <piotrdrag@gmail.com>, 2022-2023.
+# Aviary.pl <community-poland@mozilla.org>, 2022-2023.
+# Mira Luna <mlu98@proton.me>, 2023
+# nicole mikołajczyk <git@mkljczk.pl>, 2026
+# Victoria Niedzielska <victorian@gnome.org>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: phosh\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/World/Phosh/phosh/issues\n"
+"POT-Creation-Date: 2026-09-20 15:52+0000\n"
+"PO-Revision-Date: 2026-09-26 11:36+0200\n"
+"Last-Translator: nicole mikołajczyk <git@mkljczk.pl>\n"
+"Language-Team: Polish <https://l10n.gnome.org/teams/pl/>\n"
+"Language: pl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 "
+"|| n%100>=20) ? 1 : 2);\n"
+"X-Generator: Poedit 3.9\n"
+
+#: data/mobi.phosh.Shell.desktop.in.in:3 data/wayland-sessions/phosh.desktop:3
+msgid "Phone Shell"
+msgstr "Powłoka telefonu"
+
+#: data/mobi.phosh.Shell.desktop.in.in:4
+msgid "Window management and application launching for mobile"
+msgstr "Zarządzanie oknami i uruchamianiem programów na telefonie"
+
+#. Translators: this is the session name, no need to translate it
+#: data/phosh.session.desktop.in.in:3 data/wayland-sessions/phosh.desktop:2
+msgid "Phosh"
+msgstr "Phosh"
+
+#: data/wayland-sessions/phosh.desktop:4
+msgid "This session logs you into Phosh"
+msgstr "Ta sesja loguje Cię do powłoki Phosh"
+
+#: plugins/caffeine-quick-setting/caffeine-quick-setting.desktop.in.in:4
+msgid "Caffeine Quick Setting"
+msgstr "Szybkie ustawienie Kofeiny"
+
+#: plugins/caffeine-quick-setting/caffeine-quick-setting.desktop.in.in:6
+msgid "Prevent the session from going idle"
+msgstr "Zapobiegaj usypianiu sesji"
+
+#: plugins/calendar/calendar.desktop.in.in:4
+msgid "Calendar"
+msgstr "Kalendarz"
+
+#: plugins/calendar/calendar.desktop.in.in:6
+msgid "A simple calendar widget"
+msgstr "Prosty widżet kalendarza"
+
+#: plugins/dark-mode-quick-setting/dark-mode-quick-setting.desktop.in.in:4
+msgid "Dark Mode / Color Scheme Quick Setting"
+msgstr "Tryb ciemny / szybkie ustawienie motywu"
+
+#: plugins/dark-mode-quick-setting/dark-mode-quick-setting.desktop.in.in:6
+msgid "Toggle dark mode"
+msgstr "Przełącz tryb ciemny"
+
+#: plugins/emergency-info/emergency-info.desktop.in.in:4
+msgid "Emergency Info"
+msgstr "Informacje ratunkowe"
+
+#: plugins/emergency-info/emergency-info.desktop.in.in:6
+msgid "Show emergency information and contacts"
+msgstr "Wyświetl kontakty i informacje ratunkowe"
+
+#: plugins/launcher-box/launcher-box.desktop.in.in:3
+#: plugins/launcher-box/launcher-box.ui:17
+msgid "Launcher Box"
+msgstr "Launcher"
+
+#: plugins/launcher-box/launcher-box.desktop.in.in:5
+msgid "Add launchers to the lock screen. <b>This plugin is experimental.</b>"
+msgstr ""
+"Wyświetla wpisy launchera na ekranie blokowania. <b>Ta wtyczka jest "
+"eksperymentalna.</b>"
+
+#: plugins/location-quick-setting/location-quick-setting.desktop.in.in:4
+msgid "Location Quick Setting"
+msgstr "Szybkie ustawienie lokalizacji"
+
+#: plugins/location-quick-setting/location-quick-setting.desktop.in.in:6
+msgid "Toggle location services on/off"
+msgstr "Przełącz usługi lokalizacyjne"
+
+#: plugins/media-players/media-players.desktop.in.in:3
+#: plugins/media-players/media-players.ui:19
+#: plugins/media-players/media-players.ui:35
+msgid "Media Players"
+msgstr "Odtwarzacze multimedialne"
+
+#: plugins/media-players/media-players.desktop.in.in:5
+msgid "Track currently running media players"
+msgstr "Wyświetlaj bieżące odtwarzacze multimediów"
+
+#: plugins/mobile-data-quick-setting/mobile-data-quick-setting.desktop.in.in:4
+msgid "Mobile Data Quick Setting"
+msgstr "Szybkie ustawienie danych mobilnych"
+
+#: plugins/mobile-data-quick-setting/mobile-data-quick-setting.desktop.in.in:6
+msgid "Toggle mobile data on/off"
+msgstr "Przełącz dane mobilne"
+
+#: plugins/night-light-quick-setting/night-light-quick-setting.desktop.in.in:4
+msgid "Night Light Quick Setting"
+msgstr "Szybkie ustawienie nocnego światła"
+
+#: plugins/night-light-quick-setting/night-light-quick-setting.desktop.in.in:6
+msgid "Toggle night light on/off"
+msgstr "Przełącz nocne światło"
+
+#. Translators: "Pomodoro" is a technique, no need to translate it
+#: plugins/pomodoro-quick-setting/pomodoro-quick-setting.desktop.in.in:5
+msgid "Pomodoro Quick Setting"
+msgstr "Szybkie ustawienie Pomodoro"
+
+#: plugins/pomodoro-quick-setting/pomodoro-quick-setting.desktop.in.in:7
+msgid "Simple Pomodoro Timer"
+msgstr "Prosty minutnik Pomodoro"
+
+#: plugins/scaling-quick-setting/scaling-quick-setting.desktop.in.in:4
+msgid "Scaling Quick Setting"
+msgstr "Szybkie ustawienie skalowania"
+
+#: plugins/scaling-quick-setting/scaling-quick-setting.desktop.in.in:6
+msgid "A quick setting for adjusting the display scaling."
+msgstr "Szybkie ustawienie do dostosowania skalowania ekranu."
+
+#: plugins/syncthing-quick-setting/syncthing-quick-setting.desktop.in.in:4
+msgid "Syncthing Quick Setting"
+msgstr "Szybkie ustawienie programu Syncthing"
+
+#: plugins/syncthing-quick-setting/syncthing-quick-setting.desktop.in.in:6
+msgid "A quick setting for Syncthing."
+msgstr "Szybkie ustawienie dla programu Syncthing."
+
+#: plugins/ticket-box/ticket-box.desktop.in.in:3
+#: plugins/ticket-box/ticket-box.ui:17
+msgid "Ticket Box"
+msgstr "Skrzynka na bilety"
+
+#: plugins/ticket-box/ticket-box.desktop.in.in:5
+msgid "Show PDFs on the lock screen. <b>This plugin is experimental.</b>"
+msgstr ""
+"Wyświetla dokumenty PDF na ekranie blokowania. <b>Ta wtyczka jest "
+"eksperymentalna.</b>"
+
+#: plugins/upcoming-events/upcoming-events.desktop.in.in:3
+msgid "Upcoming Events"
+msgstr "Nadchodzące wydarzenia"
+
+#: plugins/upcoming-events/upcoming-events.desktop.in.in:5
+msgid "Show upcoming calendar events"
+msgstr "Wyświetlanie nadchodzących wydarzeń z kalendarza"
+
+#: plugins/wifi-hotspot-quick-setting/wifi-hotspot-quick-setting.desktop.in.in:4
+msgid "Wi-Fi Hotspot Quick Setting"
+msgstr "Szybkie ustawienie hotspotu Wi-Fi"
+
+#: plugins/wifi-hotspot-quick-setting/wifi-hotspot-quick-setting.desktop.in.in:6
+msgid "Toggle Wi-Fi hotspot on/off"
+msgstr "Przełącz hotspot Wi-Fi"
+
+#: src/app-grid-button.c:144
+msgid "Add to Folder"
+msgstr "Dodaj do katalogu"
+
+#: src/app-grid-button.c:168
+msgid "Create new folder"
+msgstr "Utwórz nowy katalog"
+
+#: src/app-grid-button.c:399
+msgid "Can't uninstall application"
+msgstr "Nie można odinstalować programu"
+
+#: src/app-grid-button.c:475
+msgid "Undo"
+msgstr "Cofnij"
+
+#: src/app-grid-button.c:476
+msgid "Application is now permanently hidden and disabled"
+msgstr "Program jest już trwale ukryty i wyłączony"
+
+#: src/app-grid-button.c:493
+msgid "Failed to hide application"
+msgstr "Ukrycie programu się nie powiodło"
+
+#: src/app-grid-button.c:806 src/app-grid-button.c:860
+msgid "Application"
+msgstr "Program"
+
+#: src/app-grid.c:159
+#, c-format
+msgid "%s folder is empty"
+msgstr "Katalog %s jest pusty"
+
+#: src/app-grid.c:265
+msgid "Show All Apps"
+msgstr "Wyświetl wszystkie programy"
+
+#: src/app-grid.c:268
+msgid "Show Only Mobile Friendly Apps"
+msgstr "Wyświetl tylko programy przystosowane do telefonów"
+
+#: src/audio-manager.c:74
+msgid "Phone Shell Volume Control"
+msgstr "Sterowanie głośnością powłoki telefonu"
+
+#. Translators: a battery level in percent
+#: src/bt-device-row.c:81
+#, c-format
+msgid "Battery %.0f%%"
+msgstr "Bateria %.0f%%"
+
+#: src/bt-info.c:95 src/ui/bt-status-page.ui:6
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+#: src/bt-info.c:123
+msgctxt "bluetooth:enabled"
+msgid "On"
+msgstr "Włączone"
+
+#: src/bt-status-page.c:123
+msgid "No connectable Bluetooth Devices found"
+msgstr "Nie znaleziono urządzeń Bluetooth do połączenia"
+
+#: src/bt-status-page.c:127
+msgid "Bluetooth disabled"
+msgstr "Bluetooth wyłączony"
+
+#: src/call-notification.c:63
+msgid "Unknown caller"
+msgstr "Nieznany numer"
+
+#: src/connectivity-manager.c:114
+#, c-format
+msgid "Wi-Fi network '%s' uses a captive portal"
+msgstr "Sieć Wi-Fi „%s” używa portalu captive"
+
+#: src/connectivity-manager.c:116
+msgid "The network uses a captive portal"
+msgstr "Ta sieć używa portalu captive"
+
+#: src/connectivity-manager.c:123
+msgid "Sign into network"
+msgstr "Zaloguj się do sieci"
+
+#: src/docked-info.c:81
+msgid "Docked"
+msgstr "Podłączony"
+
+#: src/docked-info.c:81 src/docked-info.c:199
+msgid "Undocked"
+msgstr "Niepodłączony"
+
+#: src/emergency-menu.c:97 src/ui/app-auth-prompt.ui:64
+#: src/ui/cell-broadcast-prompt.ui:18 src/ui/end-session-dialog.ui:62
+msgid "Ok"
+msgstr "OK"
+
+#: src/emergency-menu.c:100
+msgid "Unable to place emergency call"
+msgstr "Nie można wykonać połączenia alarmowego"
+
+#: src/emergency-menu.c:105
+msgid "Internal error"
+msgstr "Błąd wewnętrzny"
+
+#: src/end-session-dialog.c:173
+msgid "Log Out"
+msgstr "Wyloguj się"
+
+#: src/end-session-dialog.c:176
+#, c-format
+msgid "%s will be logged out automatically in %d second."
+msgid_plural "%s will be logged out automatically in %d seconds."
+msgstr[0] "Użytkownik %s zostanie wylogowany za %d sekundę."
+msgstr[1] "Użytkownik %s zostanie wylogowany za %d sekundy."
+msgstr[2] "Użytkownik %s zostanie wylogowany za %d sekund."
+
+#: src/end-session-dialog.c:182 src/ui/power-menu.ui:72
+msgid "Power Off"
+msgstr "Wyłącz telefon"
+
+#: src/end-session-dialog.c:183
+#, c-format
+msgid "The system will power off automatically in %d second."
+msgid_plural "The system will power off automatically in %d seconds."
+msgstr[0] "Wyłączenie telefonu nastąpi za %d sekundę."
+msgstr[1] "Wyłączenie telefonu nastąpi za %d sekundy."
+msgstr[2] "Wyłączenie telefonu nastąpi za %d sekund."
+
+#: src/end-session-dialog.c:189
+msgid "Restart"
+msgstr "Uruchom ponownie"
+
+#: src/end-session-dialog.c:190
+#, c-format
+msgid "The system will restart automatically in %d second."
+msgid_plural "The system will restart automatically in %d seconds."
+msgstr[0] "Ponowne uruchomienie telefonu nastąpi za %d sekundę."
+msgstr[1] "Ponowne uruchomienie telefonu nastąpi za %d sekundy."
+msgstr[2] "Ponowne uruchomienie telefonu nastąpi za %d sekund."
+
+#. Translators: quiet and silent are fbd profiles names:
+#. see https://source.puri.sm/Librem5/feedbackd#profiles
+#. for details
+#: src/feedbackinfo.c:97
+msgid "Quiet"
+msgstr "Cichy"
+
+#. Translators: quiet and silent are fbd profiles names:
+#. see https://source.puri.sm/Librem5/feedbackd#profiles
+#. for details
+#: src/feedbackinfo.c:104
+msgid "Silent"
+msgstr "Wyciszony"
+
+#. Translators: Enable LED, haptic and audio feedback
+#: src/feedbackinfo.c:108
+msgctxt "feedback:enabled"
+msgid "On"
+msgstr "Włączone"
+
+#: src/location-manager.c:266
+#, c-format
+msgid "Allow '%s' to access your location information?"
+msgstr "Zezwolić programowi „%s” na dostęp do położenia użytkownika?"
+
+#: src/location-manager.c:271
+msgid "Geolocation"
+msgstr "Ustalanie położenia"
+
+#: src/location-manager.c:272
+msgid "Yes"
+msgstr "Tak"
+
+#: src/location-manager.c:272
+msgid "No"
+msgstr "Nie"
+
+#. give visual feedback on error
+#: src/lockscreen.c:396 src/ui/lockscreen.ui:279
+msgid "Enter Passcode"
+msgstr "Proszę podać kod"
+
+#: src/lockscreen.c:1036
+msgid "Checking…"
+msgstr "Sprawdzanie…"
+
+#: src/screenshot-manager.c:306
+msgid "View"
+msgstr "Pokaż"
+
+#: src/screenshot-manager.c:306
+msgid "Open containing folder"
+msgstr "Otwórz folder zawierający"
+
+#. Translators: '%s' is the filename of a screenshot
+#: src/screenshot-manager.c:314
+#, c-format
+msgid "Screenshot saved to '%s'"
+msgstr "Zapisano zrzut ekranu do „%s”"
+
+#: src/screenshot-manager.c:333
+msgid "Failed to save screenshot"
+msgstr "Nie udało się zapisać zrzutu ekranu"
+
+#: src/screenshot-manager.c:337 src/ui/power-menu.ui:199
+msgid "Screenshot"
+msgstr "Zrzut ekranu"
+
+#. Translators: name of the folder beneath ~/Pictures used to store screenshots
+#: src/screenshot-manager.c:649
+msgid "Screenshots"
+msgstr "Zrzuty ekranu"
+
+#. Translators: Name of a screenshot file. The first '%s' is a timestamp
+#. * like "2017-05-21 12-24-03" the 2nd '%s' is a possible suffix in case
+#. * the file already exists like '-3'
+#: src/screenshot-manager.c:669
+#, c-format
+msgid "Screenshot from %s%s.png"
+msgstr "Zrzut ekranu z %s%s.png"
+
+#. Translators: Used when the title of a song is unknown
+#: src/media-player.c:688 src/ui/media-player.ui:208
+msgid "Unknown Title"
+msgstr "Nieznany tytuł"
+
+#. Translators: Used when the artist of a song is unknown
+#: src/media-player.c:696 src/ui/media-player.ui:196
+msgid "Unknown Artist"
+msgstr "Nieznany wykonawca"
+
+#: src/monitor-manager.c:129
+msgid "Built-in display"
+msgstr "Wbudowany ekran"
+
+#: src/monitor-manager.c:147
+#, c-format
+msgctxt ""
+"This is a monitor vendor name, followed by a size in inches, like 'Dell 15\"'"
+msgid "%s %s"
+msgstr "%s %s"
+
+#: src/monitor-manager.c:154
+#, c-format
+msgctxt ""
+"This is a monitor vendor name followed by product/model name where size in "
+"inches could not be calculated, e.g. Dell U2414H"
+msgid "%s %s"
+msgstr "%s %s"
+
+#. Translators: An unknown monitor type
+#: src/monitor-manager.c:163
+msgid "Unknown"
+msgstr "Nieznany"
+
+#: src/network-auth-prompt.c:202
+#, c-format
+msgid "Authentication type of Wi-Fi network “%s” not supported"
+msgstr "Typ uwierzytelniania sieci Wi-Fi „%s” nie jest obsługiwany"
+
+#: src/network-auth-prompt.c:207
+#, c-format
+msgid "Enter password for the Wi-Fi network “%s”"
+msgstr "Proszę podać hasło sieci Wi-Fi „%s”"
+
+#: src/notifications/mount-notification.c:121
+msgid "Open"
+msgstr "Otwórz"
+
+#. We don't just set the app_info but name and icon separately to
+#. * not overwrite values set by the caller
+#: src/notifications/notification.c:422 src/notifications/notification.c:695
+#: src/notifications/notify-manager.c:1009
+msgid "Notification"
+msgstr "Powiadomienie"
+
+#. Translators: Point in time, use a short word or abbreviation
+#. Please stick to a maximum of 12 chars
+#: src/notifications/timestamp-label.c:88
+msgid "now"
+msgstr "teraz"
+
+#. Translators: abbreviated time difference "Less than 30 seconds"
+#. Please stick to a maximum of 12 chars
+#: src/notifications/timestamp-label.c:93
+#, c-format
+msgid "<30s"
+msgstr "<30 sek."
+
+#. Translators: abbreviated time difference "Less than one minute"
+#. Please stick to a maximum of 12 chars
+#: src/notifications/timestamp-label.c:98
+#, c-format
+msgid "<1m"
+msgstr "<1 min"
+
+#. Translators: abbreviated time difference "About one minute"
+#. Please stick to a maximum of 12 chars
+#: src/notifications/timestamp-label.c:103
+#, c-format
+msgid "~1m"
+msgstr "~1 min"
+
+#. Translators: abbreviated, exact time difference "1 minute ago"
+#. Please stick to a maximum of 4 chars for the time unit
+#: src/notifications/timestamp-label.c:111
+#, c-format
+msgid "%dm"
+msgid_plural "%dm"
+msgstr[0] "%d min"
+msgstr[1] "%d min"
+msgstr[2] "%d min"
+
+#. Translators: abbreviated time difference "About 3 hours ago"
+#. Please stick to a maximum of 4 chars for the time unit
+#: src/notifications/timestamp-label.c:119
+#, c-format
+msgid "~%dh"
+msgid_plural "~%dh"
+msgstr[0] "~%d godz."
+msgstr[1] "~%d godz."
+msgstr[2] "~%d godz."
+
+#. Translators: abbreviated time difference "About 1 day ago"
+#. Please stick to a maximum of 4 chars for the time unit
+#: src/notifications/timestamp-label.c:124
+#, c-format
+msgid "~1d"
+msgstr "~1 dzień"
+
+#. Translators: abbreviated, exact time difference "3 days ago"
+#. Please stick to a maximum of 4 chars for the time unit
+#: src/notifications/timestamp-label.c:129
+#, c-format
+msgid "%dd"
+msgid_plural "%dd"
+msgstr[0] "%d dzień"
+msgstr[1] "%d dni"
+msgstr[2] "%d dni"
+
+#. Translators: abbreviated time difference "About 1 month ago"
+#. Please stick to a maximum of 4 chars for the time unit
+#: src/notifications/timestamp-label.c:134
+#, c-format
+msgid "~1mo"
+msgstr "~1 mies."
+
+#. Translators: abbreviated, exact time difference "3 months ago"
+#. Please stick to a maximum of 4 chars for the time unit
+#: src/notifications/timestamp-label.c:139
+#, c-format
+msgid "%dmo"
+msgid_plural "%dmos"
+msgstr[0] "%d mies."
+msgstr[1] "%d mies."
+msgstr[2] "%d mies."
+
+#. Translators: abbreviated time difference "About 5 years ago"
+#. Please stick to a maximum of 4 chars for the time unit
+#: src/notifications/timestamp-label.c:149
+#, c-format
+msgid "~%dy"
+msgid_plural "~%dy"
+msgstr[0] "~%d rok"
+msgstr[1] "~%d lata"
+msgstr[2] "~%d lat"
+
+#. Translators: abbreviated time difference "Over 5 years ago"
+#. Please stick to a maximum of 4 chars for the time unit
+#: src/notifications/timestamp-label.c:153
+#, c-format
+msgid "Over %dy"
+msgid_plural "Over %dy"
+msgstr[0] "Ponad %d rok"
+msgstr[1] "Ponad %d lata"
+msgstr[2] "Ponad %d lat"
+
+#. Translators: abbreviated time difference "almost 5 years ago"
+#. Please stick to a maximum of 4 chars for the time unit
+#: src/notifications/timestamp-label.c:158
+#, c-format
+msgid "Almost %dy"
+msgid_plural "Almost %dy"
+msgstr[0] "Prawie %d rok"
+msgstr[1] "Prawie %d lata"
+msgstr[2] "Prawie %d lat"
+
+#: src/overview.c:228
+msgid "Application is slow or failed to start"
+msgstr "Program jest powolny bądź nie uruchomił się"
+
+#: src/polkit-auth-agent.c:275
+msgid "Authentication dialog was dismissed by the user"
+msgstr "Okno uwierzytelniania zostało odrzucone przez użytkownika"
+
+#: src/polkit-auth-prompt.c:382 src/ui/gtk-mount-prompt.ui:17
+#: src/ui/network-auth-prompt.ui:69 src/ui/polkit-auth-prompt.ui:44
+#: src/ui/system-prompt.ui:28
+msgid "Password:"
+msgstr "Hasło:"
+
+#: src/polkit-auth-prompt.c:429
+msgid "Sorry, that didn’t work. Please try again."
+msgstr "To nie zadziałało. Proszę spróbować ponownie."
+
+#: src/rotateinfo.c:102
+msgid "Portrait"
+msgstr "Pionowo"
+
+#: src/rotateinfo.c:105
+msgid "Landscape"
+msgstr "Poziomo"
+
+#: src/rotateinfo.c:125 src/rotateinfo.c:230
+msgctxt "automatic-screen-rotation-disabled"
+msgid "Off"
+msgstr "Wyłączone"
+
+#: src/rotateinfo.c:126
+msgctxt "automatic-screen-rotation-enabled"
+msgid "On"
+msgstr "Włączone"
+
+#: src/run-command-dialog.c:129
+msgid "Press ESC to close"
+msgstr "Klawisz Esc zamknie"
+
+#: src/run-command-manager.c:89
+#, c-format
+msgid "Running '%s' failed"
+msgstr "Wykonanie polecenia „%s” się nie powiodło"
+
+#: src/system-prompt.c:376
+msgid "Passwords do not match."
+msgstr "Hasła się nie zgadzają."
+
+#: src/system-prompt.c:383
+msgid "Password cannot be blank"
+msgstr "Hasło nie może być puste"
+
+#: src/torch-info.c:84
+msgid "Torch"
+msgstr "Latarka"
+
+#: src/ui/app-auth-prompt.ui:43
+msgid "Remember decision"
+msgstr "Zapamiętanie decyzji"
+
+#: src/ui/app-auth-prompt.ui:55 src/ui/end-session-dialog.ui:53
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:25
+msgid "Cancel"
+msgstr "Anuluj"
+
+#: src/ui/app-grid-button.ui:31
+msgid "Remove from _Favorites"
+msgstr "_Usuń z ulubionych"
+
+#: src/ui/app-grid-button.ui:36
+msgid "Add to _Favorites"
+msgstr "Dodaj do _ulubionych"
+
+#: src/ui/app-grid-button.ui:41
+msgid "View _Details"
+msgstr "Wyświetl _szczegóły"
+
+#: src/ui/app-grid-button.ui:46
+msgid "Uninstall"
+msgstr "Odinstaluj"
+
+#: src/ui/app-grid-button.ui:51
+msgid "Hide Application"
+msgstr "Ukryj program"
+
+#: src/ui/app-grid-button.ui:59
+msgid "_Remove from Folder"
+msgstr "Usuń z _katalogu"
+
+#: src/ui/app-grid-button.ui:64
+msgid "Manage Hidden Apps"
+msgstr "Zarządzaj ukrytymi programami"
+
+#: src/ui/app-grid.ui:26
+msgid "Search apps…"
+msgstr "Wyszukiwanie programów…"
+
+#: src/ui/audio-settings.ui:84
+msgid "Output Devices"
+msgstr "Urządzenia wyjściowe"
+
+#: src/ui/audio-settings.ui:108
+msgid "Input Devices"
+msgstr "Urządzenia wejściowe"
+
+#: src/ui/audio-settings.ui:136
+msgid "Sound Settings"
+msgstr "Ustawienia dźwięku"
+
+#: src/ui/brightness-settings.ui:87
+msgid "Automatic Brightness"
+msgstr "Automatyczna jasność"
+
+#: src/ui/brightness-settings.ui:120
+msgid "Brightness Settings"
+msgstr "Ustawienia jasności"
+
+#: src/ui/bt-status-page.ui:39
+msgid "Enable Bluetooth"
+msgstr "Włącz Bluetooth"
+
+#: src/ui/bt-status-page.ui:54
+msgid "Bluetooth Settings"
+msgstr "Ustawienia Bluetooth"
+
+#: src/ui/emergency-menu.ui:26
+msgid "Close the emergency call dialog"
+msgstr "Zamyka okno połączenia alarmowego"
+
+#: src/ui/emergency-menu.ui:52
+msgid "Emergency _Contacts"
+msgstr "_Kontakty alarmowe"
+
+#: src/ui/emergency-menu.ui:59
+msgid "Go to the emergency contacts page"
+msgstr "Przechodzi do strony kontaktów alarmowych"
+
+#: src/ui/emergency-menu.ui:82
+msgid "Go back to the emergency dialpad page"
+msgstr "Wraca do strony klawiatury połączenia alarmowego"
+
+#: src/ui/emergency-menu.ui:105
+msgid "Owner unknown"
+msgstr "Nieznany właściciel"
+
+#: src/ui/emergency-menu.ui:123 plugins/emergency-info/emergency-info.ui:211
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:170
+msgid "Emergency Contacts"
+msgstr "Kontakty alarmowe"
+
+#: src/ui/emergency-menu.ui:142
+msgid "No emergency contacts available."
+msgstr "Brak dostępnych kontaktów alarmowych."
+
+#: src/ui/end-session-dialog.ui:27
+msgid "Some applications are busy or have unsaved work"
+msgstr "Niektóre programy są używane lub mają niezapisane dane"
+
+#: src/ui/feedback-status-page.ui:6
+msgid "Feedback"
+msgstr "Powiadomienie"
+
+#: src/ui/feedback-status-page.ui:19
+msgid "Do not disturb"
+msgstr "Nie przeszkadzać"
+
+#: src/ui/feedback-status-page.ui:53
+msgid "Feedback Settings"
+msgstr "Ustawienia powiadomień"
+
+#: src/ui/gtk-mount-prompt.ui:74
+msgid "User:"
+msgstr "Użytkownik:"
+
+#: src/ui/gtk-mount-prompt.ui:96
+msgid "Domain:"
+msgstr "Domena:"
+
+#: src/ui/gtk-mount-prompt.ui:128
+msgid "Co_nnect"
+msgstr "_Połącz"
+
+#: src/ui/lockscreen.ui:43 src/ui/lockscreen.ui:242
+msgid "Back"
+msgstr "Wstecz"
+
+#: src/ui/lockscreen.ui:95
+msgid "Slide up to unlock"
+msgstr "Przesuń w górę, aby odblokować"
+
+#: src/ui/lockscreen.ui:331
+msgid "Unlock"
+msgstr "Odblokuj"
+
+#: src/ui/network-auth-prompt.ui:6 src/ui/polkit-auth-prompt.ui:5
+msgid "Authentication required"
+msgstr "Wymagane jest uwierzytelnienie"
+
+#: src/ui/network-auth-prompt.ui:37
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:101
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:212
+msgid "_Cancel"
+msgstr "_Anuluj"
+
+#: src/ui/network-auth-prompt.ui:50
+msgid "C_onnect"
+msgstr "_Połącz"
+
+#: src/ui/polkit-auth-prompt.ui:96
+msgid "Authenticate"
+msgstr "Uwierzytelnij"
+
+#: src/ui/power-menu.ui:112
+msgid "Suspend"
+msgstr "Uśpij"
+
+#: src/ui/power-menu.ui:158
+msgid "Lock"
+msgstr "Zablokuj"
+
+#: src/ui/power-menu.ui:240
+msgid "Emergency"
+msgstr "Połączenie alarmowe"
+
+#: src/ui/run-command-dialog.ui:5
+msgid "Run Command"
+msgstr "Wykonanie polecenia"
+
+#: src/ui/settings.ui:128
+msgid "No notifications"
+msgstr "Brak powiadomień"
+
+#: src/ui/settings.ui:157
+msgid "Notifications"
+msgstr "Powiadomienia"
+
+#: src/ui/settings.ui:166
+msgid "Clear all"
+msgstr "Wyczyść wszystkie"
+
+#: src/ui/system-prompt.ui:52
+msgid "Confirm:"
+msgstr "Potwierdzenie:"
+
+#: src/ui/top-panel.ui:34
+msgid "_Power Off…"
+msgstr "Wyłą_cz telefon…"
+
+#: src/ui/top-panel.ui:61
+msgid "_Restart…"
+msgstr "Uruchom po_nownie…"
+
+#: src/ui/top-panel.ui:88
+msgid "_Suspend…"
+msgstr "_Uśpij…"
+
+#: src/ui/top-panel.ui:115
+msgid "_Log Out…"
+msgstr "_Wyloguj się…"
+
+#: src/ui/wifi-status-page.ui:6 src/wifi-info.c:90
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+#: src/ui/wifi-status-page.ui:89
+#: plugins/wifi-hotspot-quick-setting/status-page.ui:85
+msgid "Wi-Fi Settings"
+msgstr "Ustawienia Wi-Fi"
+
+#: src/vpn-info.c:89
+msgid "VPN"
+msgstr "VPN"
+
+#. Translators: This is a time format for a date in
+#. long format
+#: src/wall-clock.c:248
+msgid "%A, %B %-e"
+msgstr "%A, %-d %B"
+
+#: src/widget-box.c:54
+msgid "Plugin not found"
+msgstr "Nie odnaleziono wtyczki"
+
+#: src/widget-box.c:57
+#, c-format
+msgid "The plugin '%s' could not be loaded."
+msgstr "Nie można wczytać wtyczki „%s”."
+
+#: src/wifi-status-page.c:53
+msgid "No Wi-Fi Device Found"
+msgstr "Nie odnaleziono urządzenia Wi-Fi"
+
+#: src/wifi-status-page.c:57
+msgid "Wi-Fi Disabled"
+msgstr "Wi-Fi jest wyłączone"
+
+#: src/wifi-status-page.c:58
+msgid "Enable Wi-Fi"
+msgstr "Włącz Wi-Fi"
+
+#: src/wifi-status-page.c:61
+msgid "Wi-Fi Hotspot Active"
+msgstr "Hotspot Wi-Fi jest aktywny"
+
+#: src/wifi-status-page.c:62
+msgid "Turn Off"
+msgstr "Wyłącz"
+
+#: src/wifi-status-page.c:65
+msgid "No Wi-Fi Hotspots"
+msgstr "Brak hotspotów Wi-Fi"
+
+#. Translators: Refers to the cellular wireless network
+#: src/wwan-info.c:210
+msgid "Cellular"
+msgstr "Komórkowa"
+
+#. Translators: Phosh prevents the session from going idle because the caffeine quick setting is toggled
+#: plugins/caffeine-quick-setting/caffeine-quick-setting.c:79
+msgid "Phosh on caffeine"
+msgstr "Phosh na Kofeinie"
+
+#: plugins/caffeine-quick-setting/caffeine-quick-setting.c:305
+msgctxt "caffeine-disabled"
+msgid "Off"
+msgstr "Wyłączone"
+
+#: plugins/caffeine-quick-setting/caffeine-quick-setting.c:310
+msgctxt "caffeine-enabled"
+msgid "On"
+msgstr "Włączone"
+
+#: plugins/caffeine-quick-setting/qs.ui:15
+msgid "Caffeine timers"
+msgstr "Minutniki Kofeiny"
+
+#: plugins/caffeine-quick-setting/qs.ui:38
+msgid "No caffeine intervals"
+msgstr "Brak czasów trwania Kofeiny"
+
+#: plugins/caffeine-quick-setting/qs.ui:55
+msgid "Caffeine Settings"
+msgstr "Ustawienia Kofeiny"
+
+#: plugins/caffeine-quick-setting/prefs/caffeine-quick-setting-prefs.c:388
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:197
+msgid "No timeout (∞)"
+msgstr "Nie wygasaj (∞)"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:7
+msgid "Caffeine Quick Setting Preferences"
+msgstr "Preferencje szybkiego ustawienia Kofeiny"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:11
+msgid "Caffeine Duration"
+msgstr "Czas trwania Kofeiny"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:15
+msgid "Manage Caffeine Duration"
+msgstr "Zarządzaj czasem trwania Kofeiny"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:16
+msgid "Add or remove custom caffeine intervals"
+msgstr "Dodaj lub usuń własne czasy trwania Kofeiny"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:22
+msgid "Add interval"
+msgstr "Dodaj czas trwania"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:68
+msgid "Caffeine Mode"
+msgstr "Tryb Kofeiny"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:74
+msgid "Inhibit Suspend"
+msgstr "Zapobiegaj usypianiu"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:75
+msgid "Don't suspend when caffeine is active"
+msgstr "Nie usypiaj, gdy Kofeina jest aktywna"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:81
+msgid "Inhibit Idle"
+msgstr "Zapobiegaj bezczynności"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:82
+msgid "Don't let system become idle when caffeine is active"
+msgstr ""
+"Nie pozwalaj na przejście w stan bezczynności, gdy Kofeina jest aktywna"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:92
+msgid "Add New Interval"
+msgstr "Dodaj nowy czas trwania"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:109
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:220
+msgid "_Add"
+msgstr "_Dodaj"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:141
+msgid "Quickstart Intervals"
+msgstr "Szybki start czasów trwania"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:153
+msgid "5 m"
+msgstr "5 min"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:164
+msgid "15 m"
+msgstr "15 min"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:175
+msgid "30 m"
+msgstr "30 min"
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:186
+msgid "1 h"
+msgstr "1 godz."
+
+#: plugins/caffeine-quick-setting/prefs/prefs.ui:214
+msgid "Choose Interval"
+msgstr "Wybierz czas trwania"
+
+#: plugins/dark-mode-quick-setting/dark-mode-quick-setting.c:34
+msgid "Default style"
+msgstr "Domyślny styl"
+
+#: plugins/dark-mode-quick-setting/dark-mode-quick-setting.c:35
+msgid "Dark mode"
+msgstr "Styl ciemny"
+
+#: plugins/dark-mode-quick-setting/dark-mode-quick-setting.c:36
+msgid "Light mode"
+msgstr "Styl jasny"
+
+#: plugins/emergency-info/emergency-info.ui:43
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:62
+msgid "Personal Information"
+msgstr "Informacje osobiste"
+
+#: plugins/emergency-info/emergency-info.ui:51
+msgid "Date of Birth"
+msgstr "Data urodzin"
+
+#: plugins/emergency-info/emergency-info.ui:71
+msgid "Preferred Language"
+msgstr "Preferowany język"
+
+#: plugins/emergency-info/emergency-info.ui:91
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:85
+msgid "Home Address"
+msgstr "Adres domowy"
+
+#: plugins/emergency-info/emergency-info.ui:99
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:100
+msgid "Medical Information"
+msgstr "Informacje medyczne"
+
+#: plugins/emergency-info/emergency-info.ui:107
+msgid "Age"
+msgstr "Wiek"
+
+#: plugins/emergency-info/emergency-info.ui:127
+msgid "Blood Type"
+msgstr "Grupa krwi"
+
+#: plugins/emergency-info/emergency-info.ui:147
+msgid "Height"
+msgstr "Wzrost"
+
+#: plugins/emergency-info/emergency-info.ui:167
+msgid "Weight"
+msgstr "Waga"
+
+#: plugins/emergency-info/emergency-info.ui:187
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:129
+msgid "Allergies"
+msgstr "Alergie"
+
+#: plugins/emergency-info/emergency-info.ui:195
+msgid "Medications & Conditions"
+msgstr "Leki i choroby"
+
+#: plugins/emergency-info/emergency-info.ui:203
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:155
+msgid "Other Information"
+msgstr "Inne informacje"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:6
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:16
+msgid "Emergency Info Preferences"
+msgstr "Preferencje informacji alarmowych"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:36
+msgid "Done"
+msgstr "Gotowe"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:67
+msgid "_Owner Name"
+msgstr "_Imię właściciela"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:73
+msgid "_Date of Birth"
+msgstr "_Data urodzin"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:79
+msgid "_Preferred Language"
+msgstr "_Preferowany język"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:105
+msgid "_Age"
+msgstr "W_iek"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:111
+msgid "_Blood Type"
+msgstr "_Grupa krwi"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:117
+msgid "_Height"
+msgstr "W_zrost"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:123
+msgid "_Weight"
+msgstr "_Waga"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:142
+msgid "Medications and Conditions"
+msgstr "Leki i choroby"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:179
+msgid "Add Contact"
+msgstr "Dodaj kontakt"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:203
+msgid "Add New Contact"
+msgstr "Dodanie nowego kontaktu"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:240
+msgid "_Contact Name"
+msgstr "_Nazwa kontaktu"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:246
+msgid "Relationship"
+msgstr "Pokrewieństwo"
+
+#: plugins/emergency-info/prefs/emergency-info-prefs.ui:252
+msgid "_Contact Number"
+msgstr "_Numer kontaktu"
+
+#: plugins/launcher-box/launcher-box.ui:18
+msgid "No launchers configured"
+msgstr "Nie skonfigurowano żadnego wpisu launchera"
+
+#: plugins/launcher-box/launcher-box.ui:33
+msgid "Launchers"
+msgstr "Wpisy launchera"
+
+#. Translators: Location precision level - country-wide
+#: plugins/location-quick-setting/accuracy-row.c:44
+msgid "Country"
+msgstr "Kraj"
+
+#. Translators: Location precision level - city-wide
+#: plugins/location-quick-setting/accuracy-row.c:47
+msgid "City"
+msgstr "Miasto"
+
+#. Translators: Location precision level - neighborhood
+#: plugins/location-quick-setting/accuracy-row.c:50
+msgid "Neighborhood"
+msgstr "Osiedle"
+
+#. Translators: Location precision level - street
+#: plugins/location-quick-setting/accuracy-row.c:53
+msgid "Street"
+msgstr "Ulica"
+
+#. Translators: Location precision level - exact position
+#: plugins/location-quick-setting/accuracy-row.c:56
+msgid "Exact"
+msgstr "Dokładne"
+
+#: plugins/location-quick-setting/location-quick-setting.c:91
+msgid "Location On"
+msgstr "Ustalanie położenia włączone"
+
+#: plugins/location-quick-setting/location-quick-setting.c:91
+msgid "Location Off"
+msgstr "Ustalanie położenia wyłączone"
+
+#: plugins/location-quick-setting/qs.ui:15
+msgid "Location Accuracy"
+msgstr "Dokładność ustalania położenia"
+
+#: plugins/location-quick-setting/qs.ui:62
+msgid "Location Disabled"
+msgstr "Ustalanie położenia wyłączone"
+
+#: plugins/location-quick-setting/qs.ui:72
+msgid "Enable Location"
+msgstr "Włącz ustalanie położenia"
+
+#: plugins/location-quick-setting/qs.ui:87
+msgid "Location Settings"
+msgstr "Ustawienia położenia"
+
+#: plugins/media-players/media-players.ui:20
+msgid "No running media players"
+msgstr "Brak bieżących odtwarzaczy multimedialnych"
+
+#: plugins/mobile-data-quick-setting/mobile-data-quick-setting.c:79
+msgid "Mobile Data On"
+msgstr "Dane mobilne włączone"
+
+#: plugins/mobile-data-quick-setting/mobile-data-quick-setting.c:79
+msgid "Mobile Data Off"
+msgstr "Dane mobilne wyłączone"
+
+#: plugins/night-light-quick-setting/night-light-quick-setting.c:63
+msgid "Night Light On"
+msgstr "Nocne światło włączone"
+
+#: plugins/night-light-quick-setting/night-light-quick-setting.c:63
+msgid "Night Light Off"
+msgstr "Nocne światło wyłączone"
+
+#: plugins/pomodoro-quick-setting/pomodoro-quick-setting.c:73
+msgid "Pomodoro start"
+msgstr "Rozpoczęto Pomodoro"
+
+#: plugins/pomodoro-quick-setting/pomodoro-quick-setting.c:75
+#, c-format
+msgid "Focus on your task for %d minute"
+msgid_plural "Focus on your task for %d minutes"
+msgstr[0] "Skup się na zadaniu przez %d minutę"
+msgstr[1] "Skup się na zadaniu przez %d minuty"
+msgstr[2] "Skup się na zadaniu przez %d minut"
+
+#: plugins/pomodoro-quick-setting/pomodoro-quick-setting.c:81
+msgid "Take a break"
+msgstr "Zrób przerwę"
+
+#. Translators: Pomodoro is a technique, no need to translate it
+#: plugins/pomodoro-quick-setting/pomodoro-quick-setting.c:84
+#, c-format
+msgid "You have %d minute until next Pomodoro"
+msgid_plural "You have %d minutes until next Pomodoro"
+msgstr[0] "Masz %d minutę do następnego Pomodoro"
+msgstr[1] "Masz %d minuty do następnego Pomodoro"
+msgstr[2] "Masz %d minut do następnego Pomodoro"
+
+#. Translators: Pomodoro is a technique, no need to translate it
+#: plugins/pomodoro-quick-setting/pomodoro-quick-setting.c:100
+msgid "Pomodoro Timer"
+msgstr "Minutnik Pomodoro"
+
+#. Translators: Pomodoro is a technique, no need to translate it
+#: plugins/pomodoro-quick-setting/pomodoro-quick-setting.c:123
+#, c-format
+msgid "Pomodoro Off"
+msgstr "Wyłącz Pomodoro"
+
+#: plugins/pomodoro-quick-setting/prefs/prefs.ui:6
+msgid "Pomodoro Quick Setting Preferences"
+msgstr "Preferencje szybkich ustawień Pomodoro"
+
+#: plugins/pomodoro-quick-setting/prefs/prefs.ui:11
+msgid "Pomodoro Technique"
+msgstr "Technika Pomodoro"
+
+#: plugins/pomodoro-quick-setting/prefs/prefs.ui:14
+msgid "_Active Duration"
+msgstr "_Czas pracy"
+
+#: plugins/pomodoro-quick-setting/prefs/prefs.ui:15
+msgid "Duration of the focus session"
+msgstr "Długość sesji skupienia"
+
+#: plugins/pomodoro-quick-setting/prefs/prefs.ui:29
+msgid "_Break Duration"
+msgstr "Czas _przerwy"
+
+#: plugins/pomodoro-quick-setting/prefs/prefs.ui:30
+msgid "Duration of the break between sessions"
+msgstr "Długość przerwy między sesjami"
+
+#: plugins/pomodoro-quick-setting/prefs/prefs.ui:44
+msgid "_Start on unlock"
+msgstr "_Rozpocznij po odblokowaniu"
+
+#: plugins/pomodoro-quick-setting/prefs/prefs.ui:45
+msgid "Whether to start the timer on screen unlock"
+msgstr "Czy rozpocząć minutnik po odblokowaniu ekranu"
+
+#: plugins/ticket-box/ticket-box.ui:18
+msgid "No documents to display"
+msgstr "Brak dokumentów do wyświetlenia"
+
+#: plugins/ticket-box/ticket-box.ui:82
+msgid "Tickets"
+msgstr "Bilety"
+
+#: plugins/ticket-box/prefs/ticket-box-prefs.c:94
+msgid "_Open"
+msgstr "_Otwórz"
+
+#: plugins/ticket-box/prefs/ticket-box-prefs.c:95
+msgid "Choose Folder"
+msgstr "Wybór katalogu"
+
+#: plugins/ticket-box/prefs/ticket-box-prefs.ui:6
+msgid "Ticket Box Preferences"
+msgstr "Preferencje skrzynki na bilety"
+
+#: plugins/ticket-box/prefs/ticket-box-prefs.ui:10
+msgid "Paths"
+msgstr "Ścieżki"
+
+#: plugins/ticket-box/prefs/ticket-box-prefs.ui:14
+msgid "Folder Settings"
+msgstr "Ustawienia katalogu"
+
+#: plugins/ticket-box/prefs/ticket-box-prefs.ui:15
+msgid "Where Phosh looks for your tickets"
+msgstr "Gdzie Phosh szuka biletów"
+
+#: plugins/ticket-box/prefs/ticket-box-prefs.ui:18
+msgid "Ticket Folder"
+msgstr "Katalog z biletami"
+
+#: plugins/upcoming-events/event-list.c:142
+msgid "Today"
+msgstr "Dzisiaj"
+
+#: plugins/upcoming-events/event-list.c:144
+msgid "Tomorrow"
+msgstr "Jutro"
+
+#. Translators: The current date and weekday for display in a calendar entry
+#: plugins/upcoming-events/event-list.c:151
+#, c-format
+msgid "%x %a"
+msgstr "%x, %a"
+
+#: plugins/upcoming-events/event-list.ui:26
+msgid "No events"
+msgstr "Brak wydarzeń"
+
+#. Translators: This is the time format used in 24-hour mode.
+#: plugins/upcoming-events/upcoming-event.c:56
+msgid "%R"
+msgstr "%H∶%M"
+
+#. Translators: This is the time format used in 12-hour mode.
+#: plugins/upcoming-events/upcoming-event.c:59
+msgid "%l:%M %p"
+msgstr "%-l∶%M %p"
+
+#. Translators: An all day event
+#: plugins/upcoming-events/upcoming-event.c:122
+#: plugins/upcoming-events/upcoming-event.c:159
+msgid "All day"
+msgstr "Cały dzień"
+
+#. Translators: When the event ends: Ends\r16:00
+#: plugins/upcoming-events/upcoming-event.c:148
+msgid "Ends"
+msgstr "Kończy się"
+
+#: plugins/upcoming-events/upcoming-event.c:400
+msgid "Untitled event"
+msgstr "Wydarzenie bez tytułu"
+
+#: plugins/upcoming-events/upcoming-events.c:408
+#, c-format
+msgid "No events for the next %d day"
+msgid_plural "No events for the next %d days"
+msgstr[0] "Brak wydarzeń w nadchodzącym %d dniu"
+msgstr[1] "Brak wydarzeń w nadchodzących %d dniach"
+msgstr[2] "Brak wydarzeń w nadchodzących %d dniach"
+
+#: plugins/upcoming-events/upcoming-events.ui:28
+msgid "No upcoming events"
+msgstr "Brak nadchodzących wydarzeń"
+
+#: plugins/upcoming-events/prefs/upcoming-events-prefs.ui:6
+msgid "Upcoming Events Preferences"
+msgstr "Preferencje nadchodzących wydarzeń"
+
+#: plugins/upcoming-events/prefs/upcoming-events-prefs.ui:10
+#: plugins/upcoming-events/prefs/upcoming-events-prefs.ui:17
+msgid "Days"
+msgstr "Dni"
+
+#: plugins/upcoming-events/prefs/upcoming-events-prefs.ui:13
+msgid "Date Range"
+msgstr "Przedział czasowy"
+
+#: plugins/upcoming-events/prefs/upcoming-events-prefs.ui:14
+msgid "Number of days to show events for"
+msgstr "Liczba dni, dla których wyświetlać wydarzenia"
+
+#: plugins/scaling-quick-setting/qs.ui:14
+msgid "Monitor scales"
+msgstr "Skalowanie ekranu"
+
+#: plugins/scaling-quick-setting/qs.ui:36
+msgid "Display Settings"
+msgstr "Ustawienia ekranu"
+
+#. Translators: This is scale factor of a monitor in percent
+#: plugins/scaling-quick-setting/scale-row.c:48
+#: plugins/scaling-quick-setting/scaling-quick-setting.c:91
+#, c-format
+msgid "%d%%"
+msgstr "%d%%"
+
+#: plugins/syncthing-quick-setting/qs.ui:12
+#: plugins/syncthing-quick-setting/qs.ui:16
+msgid "Syncthing"
+msgstr "Syncthing"
+
+#: plugins/syncthing-quick-setting/qs.ui:31
+msgid "No folders"
+msgstr "Brak katalogów"
+
+#: plugins/syncthing-quick-setting/qs.ui:46
+msgid "Syncthing is disabled"
+msgstr "Syncthing jest wyłączony"
+
+#: plugins/syncthing-quick-setting/qs.ui:57
+msgid "Enable"
+msgstr "Włącz"
+
+#: plugins/syncthing-quick-setting/qs.ui:69
+msgid "Open Syncthing GUI"
+msgstr "Otwórz interfejs Syncthing"
+
+#: plugins/syncthing-quick-setting/syncthing-quick-setting.c:162
+#: plugins/syncthing-quick-setting/syncthing-quick-setting.c:196
+msgid "Unable to connect to Syncbus"
+msgstr "Nie udało się połaczyć z Syncbus"
+
+#: plugins/wifi-hotspot-quick-setting/status-page.ui:6
+msgid "Wi-Fi Hotspot"
+msgstr "Hotspot Wi-Fi"
+
+#: plugins/wifi-hotspot-quick-setting/status-page.ui:71
+msgid "Turn On"
+msgstr "Włącz"
+
+#: plugins/wifi-hotspot-quick-setting/wifi-hotspot-quick-setting.c:80
+msgid "Hotspot On"
+msgstr "Hotspot włączony"
+
+#: plugins/wifi-hotspot-quick-setting/wifi-hotspot-quick-setting.c:82
+msgid "Hotspot Off"
+msgstr "Hotspot wyłączony"
