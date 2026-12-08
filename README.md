@@ -1,136 +1,52 @@
 # deck
 
-> Eigenständiger Fork von [phosh](https://gitlab.gnome.org/World/Phosh/phosh) (v0.59.0), Teil des [Omnipha](https://github.com/omnipha)-Systems. Herkunft, Lizenz und Credits: [DOWNSTREAM.md](DOWNSTREAM.md). Code und Binärnamen sind noch die Upstream-Namen.
+The Omnipha mobile shell: home screen, lock screen, quick settings, notifications and app launcher for Omnipha phones.
 
----
+Part of [Omnipha](https://github.com/omnipha): kernels and userspace for current phones, running Debian. deck is an independent fork of [phosh](https://gitlab.gnome.org/World/Phosh/phosh) (v0.59.0) and is developed here from now on. It is not affiliated with or endorsed by the upstream project.
 
-# Phosh
+deck is part of a three-repo set: deck (shell), [keel](https://github.com/omnipha/keel) (compositor), [rudder](https://github.com/omnipha/rudder) (on-screen keyboard).
 
-A pure Wayland shell for mobile devices like smart phones or small
-tablets which
+## Status
 
-* use touch input
-* are running battery powered most of the time
-* have limited screen space
-* have a limited number of buttons
-* might be docked to a keyboard, screen and other input devices
+- Imported from upstream v0.59.0 as a single commit, no code changes yet.
+- Source, binary and package names are still the upstream names (`phosh`); renaming is planned.
+- Origin, credits and deviations: [DOWNSTREAM.md](DOWNSTREAM.md).
 
-Typical devices are the Librem 5 and PinePhone or devices formerly
-running proprietary operating systems like the OnePlus 6/6T.
-
-The companion Wayland compositor is [phoc][].
-
-## License
-
-phosh is licensed under the GPL-3.0-or-later licence.
-
-## Getting the source
-
-```sh
-git clone https://gitlab.gnome.org/World/Phosh/phosh
-cd phosh
-```
-
-The [main][] branch has the current development version.
-
-## Dependencies
-
-On a Debian based system run
+## Build
 
 ```sh
 sudo apt -y install build-essential
 sudo apt -y build-dep .
-```
-
-For an explicit list of dependencies check the `Build-Depends` entry in the
-[debian/control][] file.
-
-## Building
-
-We use the meson (and thereby Ninja) build system for phosh.  The quickest
-way to get going is to do the following:
-
-```sh
 meson setup _build
 meson compile -C _build
-```
-
-## Testing
-
-To run the tests run
-
-```sh
 xvfb-run meson test --no-suite screenshots -C _build
 ```
 
-For details see the [.gitlab-ci.yml][] file.
+## Run
 
-## Running
-
-### Running from the source tree
-
-When running from the source tree start the compositor *[phoc][]*.
-Then start *phosh* using:
+Start the compositor ([keel](https://github.com/omnipha/keel)), then the shell:
 
 ```sh
 _build/run
+# or, with keel built in ../keel:
+../keel/_build/run -C ./data/phoc.ini -E _build/run
 ```
 
-or (if you built *phoc* from source in *../phoc*) in one command:
+On an installed system: `systemctl start phosh` (runs as uid 1000).
 
-```sh
-../phoc/_build/run -C ./data/phoc.ini -E _build/run
-```
+## Layout
 
-This will make sure the needed gsettings schema is found. Note that there's no
-need to install any files outside the source tree.
+- `src/` shell code, `plugins/` shell plugins, `data/` schemas and assets, `debian/` packaging.
+- Requires meson >= 1.7.0.
 
-The result should look something like this:
+## License
 
-![phosh](screenshots/phosh-overview.png)
+Mainly GPL-3.0-or-later. Individual files carry other licenses; see `COPYING` (GPL-3.0), `debian/copyright` (per-file licenses of bundled protocols and subprojects). Copyright notices in source files are unchanged.
 
-### Running from the Debian packages
+## Credits
 
-If you're running a display manager like GDM or LightDM you can select the
-`Phosh` session from the display managers menu. For development purposes
-you can use the provided systemd unit:
+Based on the work of the Phosh authors and contributors (Purism SPC, the GNOME community and others).
 
-```sh
-systemctl start phosh
-```
+## Contributing
 
-This runs *phosh* as the user with user id 1000 (which needs to exist). If you
-don't have that user and don't want to create one you can make systemd
-run *phosh* as any user by using an override file:
-
-```sh
-cat <<EOF > /etc/systemd/system/phosh.service.d/override.conf
-[Service]
-User=<your_user>
-EOF
-```
-
-All of the above use the `/usr/bin/phosh-session` script to start compositor
-and shell under the hood so if you just want to start phosh from the system
-console once invoke that script directly.
-
-## Translations
-
-This is handled via GNOMEs infra, see
-<https://wiki.gnome.org/TranslationProject> and
-<https://l10n.gnome.org/module/phosh/>.
-
-## Getting in Touch
-
-* Issue tracker: <https://gitlab.gnome.org/World/Phosh/phosh/issues>
-* Matrix: <https://matrix.to/#/#phosh:phosh.mobi>
-
-## Development Documentation
-
-Development documentation including public API docs and notes for application
-developers is at <https://world.pages.gitlab.gnome.org/Phosh/phosh>.
-
-[main]: https://gitlab.gnome.org/World/Phosh/phosh/-/tree/main
-[.gitlab-ci.yml]: https://gitlab.gnome.org/World/Phosh/phosh/-/blob/main/.gitlab-ci.yml
-[debian/control]: https://gitlab.gnome.org/World/Phosh/phosh/-/blob/main/debian/control
-[phoc]: https://gitlab.gnome.org/World/Phosh/phoc
+See [AGENTS.md](AGENTS.md) and the [org conventions](https://github.com/omnipha/.github). English only, one fix per PR, sign commits (`git commit -s`).
