@@ -11,7 +11,7 @@ Build-Depends:
  libappstream-dev,
  libcallaudio-dev,
  libdconf-dev,
- libevince-gtk3-dev,
+ libevince-dev | libevince-gtk3-dev,
  libgirepository1.0-dev,
  libgmobile-dev,
  libjson-glib-dev,
