@@ -394,6 +394,22 @@ pump_mock_wayland (MockGammaWayland *mock)
 }
 
 
+static void
+wait_for_mock_gamma_count (MockGammaWayland *mock, guint expected)
+{
+  gint64 deadline = g_get_monotonic_time () + WAIT_TIMEOUT_US;
+
+  while (mock->set_gamma_count < expected) {
+    pump_mock_wayland (mock);
+    if (mock->set_gamma_count >= expected)
+      break;
+    g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+    g_usleep (5000);
+  }
+  g_assert_cmpuint (mock->set_gamma_count, ==, expected);
+}
+
+
 static MockGammaWayland *
 mock_gamma_wayland_new (guint32 gamma_size)
 {
@@ -523,10 +539,30 @@ test_phosh_monitor_manager_current_state (PhoshTestFullShellFixture *fixture, gc
     g_assert_true (g_variant_lookup (entry, "color-mode", "u", &color_mode));
     g_assert_cmpuint (color_mode, ==, 0);
     g_assert_true (g_variant_lookup (entry, "luminance", "d", &lum));
-    g_assert_cmpfloat (lum, ==, 100.0);
+    g_assert_cmpfloat_with_epsilon (lum, 100.0, 0.001);
     g_assert_true (g_variant_lookup (entry, "default", "d", &def_lum));
-    g_assert_cmpfloat (def_lum, ==, 100.0);
+    g_assert_cmpfloat_with_epsilon (def_lum, 100.0, 0.001);
   }
+}
+
+
+static void
+set_power_save_mode_sync (PhoshDBusDisplayConfig *proxy, gint32 mode)
+{
+  g_autoptr (GError) err = NULL;
+  g_autoptr (GVariant) res = NULL;
+
+  res = g_dbus_proxy_call_sync (G_DBUS_PROXY (proxy),
+                                "org.freedesktop.DBus.Properties.Set",
+                                g_variant_new ("(ssv)",
+                                               BUS_NAME,
+                                               "PowerSaveMode",
+                                               g_variant_new_int32 (mode)),
+                                G_DBUS_CALL_FLAGS_NONE,
+                                -1,
+                                NULL,
+                                &err);
+  g_assert_no_error (err);
 }
 
 
@@ -558,7 +594,7 @@ test_phosh_monitor_manager_dpms_blanked (PhoshTestFullShellFixture *fixture, gco
   g_assert_true (PHOSH_DBUS_IS_DISPLAY_CONFIG_PROXY (proxy));
 
   /* Blank primary output via DisplayConfig PowerSaveMode = 3 (DPMS off) */
-  phosh_dbus_display_config_set_power_save_mode (proxy, 3);
+  set_power_save_mode_sync (proxy, 3);
   g_usleep (200000);
 
   success = phosh_dbus_display_config_call_get_current_state_sync (proxy,
@@ -592,7 +628,8 @@ test_phosh_monitor_manager_dpms_blanked (PhoshTestFullShellFixture *fixture, gco
   g_variant_iter_init (&iter, crtcs);
   g_assert_cmpint (g_variant_iter_n_children (&iter), ==, 1);
 
-  phosh_dbus_display_config_set_power_save_mode (proxy, 0);
+  set_power_save_mode_sync (proxy, 0);
+  g_usleep (100000);
 }
 
 
@@ -674,8 +711,7 @@ test_phosh_monitor_manager_night_light_gamma (PhoshTestFullShellFixture *fixture
 
   phosh_dbus_color_set_temperature (color_mock->skeleton, 3400);
   wait_for_night_light_temp (color_mock, mm, q, 3400);
-  pump_mock_wayland (wl_mock);
-  g_assert_cmpuint (wl_mock->set_gamma_count, ==, 1);
+  wait_for_mock_gamma_count (wl_mock, 1);
   g_assert_cmpuint (wl_mock->last_red_mid, >, wl_mock->last_blue_mid);
   g_assert_cmpint (g_atomic_int_get (&monitor_manager_gamma_warnings), ==, 0);
 
