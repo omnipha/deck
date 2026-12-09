@@ -321,6 +321,14 @@
     <property name="NightLightSupported" type="b" access="read" />
 
     <!--
+        Luminance:
+
+        An array of dictionaries describing the luminance settings for each
+        monitor and color mode.
+    -->
+    <property name="Luminance" type="aa{sv}" access="read" />
+
+    <!--
         MonitorsChanged:
 
 	The signal is emitted every time the screen configuration
