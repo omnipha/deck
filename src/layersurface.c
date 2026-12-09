@@ -435,6 +435,8 @@ phosh_layer_surface_map (GtkWidget *widget)
   PhoshWayland *wl = phosh_wayland_get_default ();
   struct zphoc_layer_shell_effects_v1 *layer_shell_effects;
 
+  g_autoptr (GObject) hold = G_OBJECT (g_object_ref (self));
+
   GTK_WIDGET_CLASS (phosh_layer_surface_parent_class)->map (widget);
 
   if (!priv->frame_clock) {
@@ -479,6 +481,11 @@ phosh_layer_surface_map (GtkWidget *widget)
   /* Process all pending events, otherwise we end up sending ack configure
    * to a not yet configured surface */
   wl_display_roundtrip (gdk_wayland_display_get_wl_display (gdk_display_get_default ()));
+
+  /* Compositor may emit zwlr_layer_surface_v1.closed during the roundtrip,
+   * which destroys priv->layer_surface before map() completes. */
+  if (!priv->layer_surface)
+    return;
 
   if (!priv->configured) {
     GdkWindow *gdk_window = gtk_widget_get_window (GTK_WIDGET (self));

@@ -570,7 +570,8 @@ phosh_top_panel_dragged (PhoshDragSurface *drag_surface, int margin)
 
   progress = MIN (1.0, progress);
   transparency = ease_in_quintic (progress);
-  phosh_top_panel_bg_set_transparency (self->background, transparency);
+  if (self->background)
+    phosh_top_panel_bg_set_transparency (self->background, transparency);
 }
 
 
@@ -592,13 +593,15 @@ on_drag_state_changed (PhoshTopPanel *self)
     kbd_interactivity = TRUE;
     visible = "arrow";
     progress = 0.0;
-    phosh_top_panel_bg_set_transparency (self->background, 0.0);
+    if (self->background)
+      phosh_top_panel_bg_set_transparency (self->background, 0.0);
     break;
   case PHOSH_DRAG_SURFACE_STATE_FOLDED:
     state = PHOSH_TOP_PANEL_STATE_FOLDED;
     visible = "top-bar";
     progress = 1.0;
-    phosh_top_panel_bg_set_transparency (self->background, 1.0);
+    if (self->background)
+      phosh_top_panel_bg_set_transparency (self->background, 1.0);
     break;
   case PHOSH_DRAG_SURFACE_STATE_ANIMATED:
   case PHOSH_DRAG_SURFACE_STATE_DRAGGED:
@@ -636,8 +639,9 @@ phosh_top_panel_map (GtkWidget *widget)
 
   GTK_WIDGET_CLASS (phosh_top_panel_parent_class)->map (widget);
 
-  phosh_layer_surface_set_stacked_below (PHOSH_LAYER_SURFACE (self->background),
-                                         PHOSH_LAYER_SURFACE (self));
+  if (self->background && phosh_layer_surface_get_layer_surface (PHOSH_LAYER_SURFACE (self)))
+    phosh_layer_surface_set_stacked_below (PHOSH_LAYER_SURFACE (self->background),
+                                           PHOSH_LAYER_SURFACE (self));
 }
 
 
@@ -656,6 +660,10 @@ phosh_top_panel_add_background (PhoshTopPanel *self)
   self->background = phosh_top_panel_bg_new (phosh_wayland_get_zwlr_layer_shell_v1 (wl),
                                              monitor,
                                              layer);
+  g_signal_connect (self->background,
+                    "destroy",
+                    G_CALLBACK (gtk_widget_destroyed),
+                    &self->background);
   g_object_bind_property (self, "visible", self->background, "visible", G_BINDING_SYNC_CREATE);
 
   region = cairo_region_create_rectangle (&rect);
@@ -1195,8 +1203,10 @@ phosh_top_panel_set_layer (PhoshTopPanel *self, guint32 layer)
   phosh_layer_surface_set_layer (PHOSH_LAYER_SURFACE (self), layer);
   phosh_layer_surface_wl_surface_commit (PHOSH_LAYER_SURFACE (self));
 
-  phosh_layer_surface_set_layer (PHOSH_LAYER_SURFACE (self->background), layer);
-  phosh_layer_surface_wl_surface_commit (PHOSH_LAYER_SURFACE (self->background));
+  if (self->background) {
+    phosh_layer_surface_set_layer (PHOSH_LAYER_SURFACE (self->background), layer);
+    phosh_layer_surface_wl_surface_commit (PHOSH_LAYER_SURFACE (self->background));
+  }
 }
 
 

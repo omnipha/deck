@@ -228,8 +228,9 @@ phosh_home_map (GtkWidget *widget)
 
   GTK_WIDGET_CLASS (phosh_home_parent_class)->map (widget);
 
-  phosh_layer_surface_set_stacked_below (PHOSH_LAYER_SURFACE (self->background),
-                                         PHOSH_LAYER_SURFACE (self));
+  if (self->background && phosh_layer_surface_get_layer_surface (PHOSH_LAYER_SURFACE (self)))
+    phosh_layer_surface_set_stacked_below (PHOSH_LAYER_SURFACE (self->background),
+                                           PHOSH_LAYER_SURFACE (self));
 }
 
 
@@ -701,6 +702,10 @@ phosh_home_add_background (PhoshHome *self)
                                          /* Span over whole display */
                                          FALSE,
                                          ZWLR_LAYER_SHELL_V1_LAYER_TOP));
+  g_signal_connect (self->background,
+                    "destroy",
+                    G_CALLBACK (gtk_widget_destroyed),
+                    &self->background);
   g_object_bind_property (self, "visible", self->background, "visible", G_BINDING_SYNC_CREATE);
 
   g_signal_connect_object (phosh_shell_get_background_manager (shell),
@@ -723,7 +728,7 @@ on_theme_name_changed (PhoshHome  *self, GParamSpec *pspec, PhoshStyleManager *s
 
   self->use_background = !phosh_style_manager_is_high_contrast (style_manager);
   phosh_util_toggle_style_class (GTK_WIDGET (self), "p-solid", !self->use_background);
-  if (gtk_widget_get_visible (GTK_WIDGET (self)))
+  if (self->background && gtk_widget_get_visible (GTK_WIDGET (self)))
     gtk_widget_set_visible (GTK_WIDGET (self->background), self->use_background);
 
   phosh_home_update_home_bar (self);

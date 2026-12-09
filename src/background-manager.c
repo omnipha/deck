@@ -417,7 +417,7 @@ phosh_background_manager_idle_init (PhoshManager *manager)
   g_signal_connect_swapped (shell, "notify::primary-monitor",
                             G_CALLBACK (on_primary_monitor_changed),
                             self);
-  self->primary_monitor = g_object_ref (phosh_shell_get_primary_monitor (shell));
+  g_set_object (&self->primary_monitor, phosh_shell_get_primary_monitor (shell));
 
   /* catch up with monitors already present */
   for (int i = 0; i < phosh_monitor_manager_get_num_monitors (monitor_manager); i++) {

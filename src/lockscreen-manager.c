@@ -231,6 +231,20 @@ on_lockscreen_wakeup_output (PhoshLockscreenManager *self, PhoshLockscreen *lock
 }
 
 
+static void
+on_shield_destroyed (GtkWidget              *shield,
+                     PhoshLockscreenManager *self)
+{
+  guint idx;
+
+  if (!self->shields)
+    return;
+
+  if (g_ptr_array_find (self->shields, shield, &idx))
+    g_ptr_array_steal_index (self->shields, idx);
+}
+
+
 /* Lock a non primary monitor bringing up a shield */
 static void
 lock_monitor (PhoshLockscreenManager *self,
@@ -244,12 +258,23 @@ lock_monitor (PhoshLockscreenManager *self,
   if (phosh_shell_get_primary_monitor (shell) == monitor)
     return;
 
+  if (!phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (monitor)))
+    return;
+
   g_debug ("Adding shield for %s", monitor->name);
   shield = phosh_lockshield_new (phosh_wayland_get_zwlr_layer_shell_v1 (wl), monitor);
 
-  g_object_set_data (G_OBJECT (shield), "phosh-monitor", monitor);
+  g_object_set_data_full (G_OBJECT (shield),
+                          "phosh-monitor",
+                          g_object_ref (monitor),
+                          g_object_unref);
 
   g_ptr_array_add (self->shields, shield);
+  g_signal_connect_object (shield,
+                           "destroy",
+                           G_CALLBACK (on_shield_destroyed),
+                           self,
+                           0);
   gtk_widget_set_visible (shield, TRUE);
 }
 
@@ -271,7 +296,8 @@ remove_shield_by_monitor (PhoshLockscreenManager *self,
     g_return_if_fail (PHOSH_IS_MONITOR (shield_monitor));
     if (shield_monitor == monitor) {
       g_debug ("Removing shield %p", shield);
-      g_ptr_array_remove (self->shields, shield);
+      g_ptr_array_steal_index (self->shields, i);
+      gtk_widget_destroy (GTK_WIDGET (shield));
       break;
     }
   }
@@ -316,7 +342,9 @@ lock_primary_monitor (PhoshLockscreenManager *self)
 
   lockscreen_type = phosh_shell_get_lockscreen_type (shell);
   primary_monitor = phosh_shell_get_primary_monitor (shell);
-  g_assert (PHOSH_IS_MONITOR (primary_monitor));
+  if (!primary_monitor ||
+      !phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (primary_monitor)))
+    return;
 
   /* The primary output gets the clock, keypad, ... */
   self->lockscreen = PHOSH_LOCKSCREEN (phosh_lockscreen_new (
@@ -324,6 +352,10 @@ lock_primary_monitor (PhoshLockscreenManager *self)
                                          phosh_wayland_get_zwlr_layer_shell_v1 (wl),
                                          primary_monitor->wl_output,
                                          self->calls_manager));
+  g_signal_connect (self->lockscreen,
+                    "destroy",
+                    G_CALLBACK (gtk_widget_destroyed),
+                    &self->lockscreen);
   g_object_connect (self->lockscreen,
                     "swapped-object-signal::lockscreen-unlock", on_lockscreen_unlock, self,
                     "swapped-object-signal::wakeup-output", on_lockscreen_wakeup_output, self,
@@ -628,6 +660,9 @@ PhoshLockscreenPage
 phosh_lockscreen_manager_get_page (PhoshLockscreenManager *self)
 {
   g_return_val_if_fail (PHOSH_IS_LOCKSCREEN_MANAGER (self), FALSE);
+
+  if (!self->lockscreen)
+    return PHOSH_LOCKSCREEN_PAGE_INFO;
 
   return phosh_lockscreen_get_page (self->lockscreen);
 }
