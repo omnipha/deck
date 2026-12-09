@@ -244,17 +244,34 @@ if run_phoc_tests
     suite: ['integration'],
     is_parallel: true,
   )
+  wayland_server_dep = dependency('wayland-server', required: false)
+  gamma_server_header = custom_target(
+    'wlr-gamma-control server header',
+    input: meson.project_source_root() / 'protocol' / 'wlr-gamma-control-unstable-v1.xml',
+    output: 'wlr-gamma-control-unstable-v1-server-protocol.h',
+    command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
+  )
+
   foreach item : tests_manager
     test = item.get(0)
     parallel = item.get(1)
+    manager_sources = ['test-@0@.c'.format(test), generated_dbus_sources]
+    manager_deps = [phosh_static_lib_dep, testlib_dep]
+    manager_cflags = test_cflags
+
+    if test == 'monitor-manager' and wayland_server_dep.found()
+      manager_sources += [gamma_server_header]
+      manager_deps += [wayland_server_dep]
+      manager_cflags += ['-DHAVE_WAYLAND_SERVER=1']
+    endif
 
     t = executable(
       'test-@0@'.format(test),
-      ['test-@0@.c'.format(test), generated_dbus_sources],
-      c_args: test_cflags,
+      manager_sources,
+      c_args: manager_cflags,
       pie: true,
       link_args: test_link_args,
-      dependencies: [phosh_static_lib_dep, testlib_dep],
+      dependencies: manager_deps,
     )
     test(
       test,
