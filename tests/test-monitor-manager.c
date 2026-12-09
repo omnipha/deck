@@ -505,6 +505,28 @@ test_phosh_monitor_manager_current_state (PhoshTestFullShellFixture *fixture, gc
   g_assert_false (phosh_dbus_display_config_get_panel_orientation_managed (proxy));
   g_assert_true (phosh_dbus_display_config_get_apply_monitors_config_allowed (proxy));
   g_assert_cmpint (phosh_dbus_display_config_get_power_save_mode (proxy), ==, 0);
+
+  {
+    GVariant *luminance = phosh_dbus_display_config_get_luminance (proxy);
+    g_autoptr (GVariant) entry = NULL;
+    const char *connector = NULL;
+    guint32 color_mode = 99;
+    double lum = 0.0, def_lum = 0.0;
+
+    g_assert_nonnull (luminance);
+    g_assert_true (g_variant_is_of_type (luminance, G_VARIANT_TYPE ("aa{sv}")));
+    g_assert_cmpuint (g_variant_n_children (luminance), ==, 1);
+
+    entry = g_variant_get_child_value (luminance, 0);
+    g_assert_true (g_variant_lookup (entry, "connector", "&s", &connector));
+    g_assert_nonnull (connector);
+    g_assert_true (g_variant_lookup (entry, "color-mode", "u", &color_mode));
+    g_assert_cmpuint (color_mode, ==, 0);
+    g_assert_true (g_variant_lookup (entry, "luminance", "d", &lum));
+    g_assert_cmpfloat (lum, ==, 100.0);
+    g_assert_true (g_variant_lookup (entry, "default", "d", &def_lum));
+    g_assert_cmpfloat (def_lum, ==, 100.0);
+  }
 }
 
 

@@ -1068,6 +1068,37 @@ on_wl_outputs_changed (PhoshMonitorManager *self, GParamSpec *pspec, PhoshWaylan
  */
 
 static void
+phosh_monitor_manager_update_luminance (PhoshMonitorManager *self)
+{
+  GVariantBuilder builder;
+
+  g_variant_builder_init (&builder, G_VARIANT_TYPE ("aa{sv}"));
+
+  for (int i = 0; i < self->heads->len; i++) {
+    PhoshHead *head = g_ptr_array_index (self->heads, i);
+    GVariantBuilder entry;
+
+    if (!head->name)
+      continue;
+
+    g_variant_builder_init (&entry, G_VARIANT_TYPE ("a{sv}"));
+    g_variant_builder_add (&entry, "{sv}", "connector",
+                           g_variant_new_string (head->name));
+    g_variant_builder_add (&entry, "{sv}", "color-mode",
+                           g_variant_new_uint32 (0));
+    g_variant_builder_add (&entry, "{sv}", "luminance",
+                           g_variant_new_double (100.0));
+    g_variant_builder_add (&entry, "{sv}", "default",
+                           g_variant_new_double (100.0));
+    g_variant_builder_add (&builder, "a{sv}", &entry);
+  }
+
+  phosh_dbus_display_config_set_luminance (PHOSH_DBUS_DISPLAY_CONFIG (self),
+                                           g_variant_builder_end (&builder));
+}
+
+
+static void
 on_head_finished (PhoshMonitorManager *self,
                   PhoshHead           *head)
 {
@@ -1078,6 +1109,7 @@ on_head_finished (PhoshMonitorManager *self,
   else
     g_warning ("Tried to remove inexistend head %p", head);
 
+  phosh_monitor_manager_update_luminance (self);
   phosh_dbus_display_config_emit_monitors_changed (PHOSH_DBUS_DISPLAY_CONFIG (self));
 }
 
@@ -1113,6 +1145,7 @@ zwlr_output_manager_v1_handle_done (void                          *data,
   self->zwlr_output_serial = serial;
   self->serial++;
 
+  phosh_monitor_manager_update_luminance (self);
   phosh_dbus_display_config_emit_monitors_changed (PHOSH_DBUS_DISPLAY_CONFIG (self));
 }
 
@@ -1360,6 +1393,7 @@ phosh_monitor_manager_constructed (GObject *object)
 
   phosh_dbus_display_config_set_apply_monitors_config_allowed (
     PHOSH_DBUS_DISPLAY_CONFIG (self), TRUE);
+  phosh_monitor_manager_update_luminance (self);
 
   id = g_idle_add ((GSourceFunc) on_idle, self);
   g_source_set_name_by_id (id, "[PhoshMonitorManager] idle");
