@@ -83,9 +83,27 @@ typedef struct {
   gulong         after_paint_id;
   int            drawn_scale;
   int            committed_scale;
+  gboolean       configured;
+  gboolean       updates_frozen;
 } PhoshLayerSurfacePrivate;
 
 G_DEFINE_TYPE_WITH_PRIVATE (PhoshLayerSurface, phosh_layer_surface, GTK_TYPE_WINDOW)
+
+
+static void
+thaw_updates_if_frozen (PhoshLayerSurface *self)
+{
+  PhoshLayerSurfacePrivate *priv = phosh_layer_surface_get_instance_private (self);
+  GdkWindow *gdk_window;
+
+  if (!priv->updates_frozen)
+    return;
+
+  gdk_window = gtk_widget_get_window (GTK_WIDGET (self));
+  if (gdk_window)
+    gdk_window_thaw_updates (gdk_window);
+  priv->updates_frozen = FALSE;
+}
 
 
 static void
@@ -95,6 +113,9 @@ commit_wl_surface (PhoshLayerSurface *self)
   int scale;
 
   if (!priv->wl_surface)
+    return;
+
+  if (priv->layer_surface && !priv->configured)
     return;
 
   scale = gtk_widget_get_scale_factor (GTK_WIDGET (self));
@@ -147,6 +168,12 @@ layer_surface_configure (void                         *data,
   gtk_window_resize (GTK_WINDOW (self), width, height);
   zwlr_layer_surface_v1_ack_configure (surface, serial);
 
+  priv->configured = TRUE;
+  if (priv->updates_frozen) {
+    thaw_updates_if_frozen (self);
+    gtk_widget_queue_resize (GTK_WIDGET (self));
+  }
+
   if (priv->configured_height != height) {
     priv->configured_height = height;
     changed = TRUE;
@@ -177,6 +204,8 @@ layer_surface_closed (void                         *data,
 
   g_return_if_fail (priv->layer_surface == surface);
   g_debug ("Destroying layer surface '%s' (%p)", priv->namespace, self);
+  thaw_updates_if_frozen (self);
+  priv->configured = FALSE;
   zwlr_layer_surface_v1_destroy (priv->layer_surface);
   priv->layer_surface = NULL;
   gtk_widget_destroy (GTK_WIDGET (self));
@@ -451,6 +480,16 @@ phosh_layer_surface_map (GtkWidget *widget)
    * to a not yet configured surface */
   wl_display_roundtrip (gdk_wayland_display_get_wl_display (gdk_display_get_default ()));
 
+  if (!priv->configured) {
+    GdkWindow *gdk_window = gtk_widget_get_window (GTK_WIDGET (self));
+
+    if (gdk_window && !priv->updates_frozen) {
+      g_debug ("Deferring frame updates for unconfigured '%s' (%p)", priv->namespace, self);
+      gdk_window_freeze_updates (gdk_window);
+      priv->updates_frozen = TRUE;
+    }
+  }
+
   layer_shell_effects = phosh_wayland_get_zphoc_layer_shell_effects_v1 (wl);
   priv->alpha_surface =
     zphoc_layer_shell_effects_v1_get_alpha_layer_surface (layer_shell_effects,
@@ -477,6 +516,8 @@ phosh_layer_surface_unmap (GtkWidget *widget)
 
   g_clear_signal_handler (&priv->after_paint_id, priv->frame_clock);
   g_clear_object (&priv->frame_clock);
+  thaw_updates_if_frozen (self);
+  priv->configured = FALSE;
   priv->drawn_scale = 0;
   priv->committed_scale = 0;
 
@@ -505,6 +546,8 @@ phosh_layer_surface_dispose (GObject *object)
   phosh_layer_surface_set_stacked (self, NULL, FALSE);
   g_clear_signal_handler (&priv->after_paint_id, priv->frame_clock);
   g_clear_object (&priv->frame_clock);
+  thaw_updates_if_frozen (self);
+  priv->configured = FALSE;
   g_clear_pointer (&priv->alpha_surface, zphoc_alpha_layer_surface_v1_destroy);
   g_clear_pointer (&priv->stacked_surface, zphoc_stacked_layer_surface_v1_destroy);
   g_clear_pointer (&priv->layer_surface, zwlr_layer_surface_v1_destroy);
