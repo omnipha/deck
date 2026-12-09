@@ -26,6 +26,7 @@ The name Phosh belongs to the upstream project. This project is not affiliated w
 - `tests/meson.build`: link `test-shell` and manager integration tests with `phosh_export_sym_link_arg` so installed quick-setting plugins resolve `phosh_*` symbols.
 - `src/emergency-calls-manager.c`: log `G_DBUS_ERROR_SERVICE_UNKNOWN` in `on_update_finish()` with `g_debug` instead of `g_warning` when `org.gnome.Calls` is absent.
 - `src/dbus/org.gnome.Mutter.DisplayConfig.xml`, `src/monitor-manager.c`: expose the `Luminance` (`aa{sv}`) D-Bus property so GNOME 48 `gnome-control-center` display panel opens without `update_luminance: assertion 'variant' failed` criticals.
+- `src/layout-manager.c`: fall back to loading `gmobile/display-panels/<compatible>.json` from XDG data directories via `gm_display_panel_new_from_data()` when `libgmobile` has no built-in panel definition for the device.
 - Host `/opt/omnipha` chroot build recipe uses `--prefix=/opt/omnipha --libdir=lib/aarch64-linux-gnu -Dcompositor=/opt/omnipha/bin/keel -Dgtk_doc=false -Dman=false -Dunlocked=true` against `keel`, `rudder`, `wayland` 1.24.0, and `wayland-protocols` 1.50.
 
 - Debian trixie packaging (`debian/control`, `debian/rules`, `debian/deck.install`, `debian/changelog`):
