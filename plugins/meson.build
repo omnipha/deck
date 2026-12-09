@@ -58,14 +58,25 @@ pkgconfig.generate(
   description: 'Deck plugin configuration data',
 )
 
+evince_req = get_option('lockscreen-plugins') ? get_option('ticket-box-plugin') : false
+evince_document_dep = dependency('evince-document-3.0', required: evince_req)
+evince_view_dep = dependency('evince-view-3.0', required: evince_req)
+build_ticket_box = (
+  get_option('lockscreen-plugins')
+  and evince_document_dep.found()
+  and evince_view_dep.found()
+)
+
 lockscreen_plugins = [
   'calendar',
   'emergency-info',
   'launcher-box',
   'media-players',
-  'ticket-box',
-  'upcoming-events',
 ]
+if build_ticket_box
+  lockscreen_plugins += ['ticket-box']
+endif
+lockscreen_plugins += ['upcoming-events']
 
 quick_setting_plugins = [
   'caffeine-quick-setting',

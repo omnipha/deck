@@ -35,6 +35,10 @@ option('lockscreen-plugins',
        type: 'boolean', value: true,
        description: 'Whether to build the lockscreen plugins')
 
+option('ticket-box-plugin',
+       type: 'feature', value: 'auto',
+       description: 'Whether to build the ticket-box lockscreen plugin (requires evince)')
+
 option('quick-setting-plugins',
        type: 'boolean', value: true,
        description: 'Whether to build the quick setting plugins')
