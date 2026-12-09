@@ -1250,11 +1250,19 @@ on_gsd_color_temperature_changed (PhoshMonitorManager*self)
 
   self->night_light_temp = temp;
 
-  g_return_if_fail (self->night_light_temp > 0);
+  if (self->night_light_temp == 0) {
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_NIGHT_LIGHT_TEMP]);
+    return;
+  }
   g_debug ("Setting night light: %dK", self->night_light_temp);
   for (int i = 0; i < self->monitors->len; i++) {
     gboolean success;
     PhoshMonitor *monitor = g_ptr_array_index (self->monitors, i);
+
+    if (!phosh_monitor_has_gamma (monitor)) {
+      g_debug ("Skipping color temp for %s (no gamma LUT)", monitor->name);
+      continue;
+    }
 
     success = phosh_monitor_set_color_temp (monitor, self->night_light_temp);
     if (!success)
