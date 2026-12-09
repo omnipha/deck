@@ -63,3 +63,7 @@ option('abi-check',
 option('searchd',
        type: 'boolean', value: false,
        description: 'Enable build and installation of deck\'s search service')
+
+option('unlocked',
+       type: 'boolean', value: false,
+       description: 'Start deck unlocked by default in desktop and systemd user service units')

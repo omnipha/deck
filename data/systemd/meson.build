@@ -21,6 +21,7 @@ endforeach
 
 serviceconf = configuration_data()
 serviceconf.set('libexecdir', libexecdir)
+serviceconf.set('unlocked_arg', get_option('unlocked') ? ' --unlocked' : '')
 configure_file(
   input: 'deck.service.in',
   output: 'deck.service',

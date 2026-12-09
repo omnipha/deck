@@ -2,7 +2,7 @@
 Type=Application
 Name=Deck
 Comment=Window management and application launching for mobile
-Exec=@libexecdir@/deck
+Exec=@libexecdir@/deck@unlocked_arg@
 Categories=System;GNOME;GTK;Core;
 OnlyShowIn=GNOME;
 NoDisplay=true
