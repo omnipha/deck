@@ -27,7 +27,7 @@ The name Phosh belongs to the upstream project. This project is not affiliated w
 - `src/emergency-calls-manager.c`: log `G_DBUS_ERROR_SERVICE_UNKNOWN` in `on_update_finish()` with `g_debug` instead of `g_warning` when `org.gnome.Calls` is absent.
 - `src/dbus/org.gnome.Mutter.DisplayConfig.xml`, `src/monitor-manager.c`: expose the `Luminance` (`aa{sv}`) D-Bus property so GNOME 48 `gnome-control-center` display panel opens without `update_luminance: assertion 'variant' failed` criticals.
 - `src/layout-manager.c`: fall back to loading `gmobile/display-panels/<compatible>.json` from XDG data directories via `gm_display_panel_new_from_data()` when `libgmobile` has no built-in panel definition for the device.
-- `src/layersurface.c`: track the scale factor of the last painted buffer committed by GDK and defer out-of-band `wl_surface_commit()` calls until GDK redraws at the new output scale, avoiding `wl_surface` buffer-scale protocol errors across output disable/re-enable transitions.
+- `src/layersurface.c`: track the scale factor of the last painted buffer committed by GDK and defer out-of-band `wl_surface_commit()` calls until GDK redraws at the new output scale, and freeze frame updates / out-of-band commits until the initial `zwlr_layer_surface_v1.configure` event arrives (fixing `layer_surface has never been configured` when mapped during DPMS blanking).
 - Host `/opt/omnipha` chroot build recipe uses `--prefix=/opt/omnipha --libdir=lib/aarch64-linux-gnu -Dcompositor=/opt/omnipha/bin/keel -Dgtk_doc=false -Dman=false -Dunlocked=true` against `keel`, `rudder`, `wayland` 1.24.0, and `wayland-protocols` 1.50.
 
 - Debian trixie packaging (`debian/control`, `debian/rules`, `debian/deck.install`, `debian/changelog`):
