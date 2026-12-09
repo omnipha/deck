@@ -1,3 +1,13 @@
+deck (0.59.0-1omnipha1) trixie; urgency=medium
+
+  * Adjust Debian 13 (trixie) runtime dependencies (GNOME 48 schemas/daemon,
+    phosh-mobile-settings >= 0.46, versioned Provides: phosh/phosh-common/
+    phosh-mobile-tweaks/phosh-plugins).
+  * Support pkg.deck.unlocked (-Dunlocked=true), pkg.deck.nopintool, and
+    nodoc manpage skip in debian/rules.
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Wed, 09 Dec 2026 09:45:00 +0100
+
 deck (0.59.0-1) experimental; urgency=medium
 
   * Rename source, binaries, library (libdeck-0.45), session, systemd units,

@@ -19,10 +19,14 @@ else
   CONFIGURE_OPTS+=-Dtests=false
 endif
 
-ifeq ($(filter pkg.deck.nolib,$(DEB_BUILD_OPTIONS)),)
+ifeq ($(filter pkg.deck.nolib,$(DEB_BUILD_PROFILES) $(DEB_BUILD_OPTIONS)),)
   CONFIGURE_OPTS+=-Dbindings-lib=true
 else
   CONFIGURE_OPTS+=-Dbindings-lib=false
+endif
+
+ifneq ($(filter pkg.deck.unlocked,$(DEB_BUILD_PROFILES)),)
+  CONFIGURE_OPTS+=-Dunlocked=true
 endif
 
 %:
@@ -39,7 +43,15 @@ override_dh_auto_install:
                     > debian/deck.$$script ; \
         done
 	dh_auto_install
+ifeq ($(filter pkg.deck.nopintool,$(DEB_BUILD_PROFILES)),)
 	cargo install --path tools/phosh-pin-tool/
+	install -D -m 0755 debian/cargo_home/bin/phosh-pin-tool debian/deck/usr/bin/phosh-pin-tool
+endif
+
+override_dh_installman:
+ifeq ($(filter nodoc,$(DEB_BUILD_PROFILES)),)
+	dh_installman
+endif
 
 override_dh_installsystemd:
 	rm -f debian/deck.service

@@ -25,6 +25,10 @@ The name Phosh belongs to the upstream project. This project is not affiliated w
 - `src/monitor-manager.c`: skip `phosh_monitor_set_color_temp()` in `on_gsd_color_temperature_changed()` when `!phosh_monitor_has_gamma (monitor)` (`omnipha/deck#5`).
 - Host `/opt/omnipha` chroot build recipe uses `--prefix=/opt/omnipha --libdir=lib/aarch64-linux-gnu -Dcompositor=/opt/omnipha/bin/keel -Dgtk_doc=false -Dman=false -Dunlocked=true` against `keel`, `rudder`, `wayland` 1.24.0, and `wayland-protocols` 1.50.
 
+- Debian trixie packaging (`debian/control`, `debian/rules`, `debian/deck.install`, `debian/changelog`):
+  - Relax `gnome-shell-common`, `gsettings-desktop-schemas`, `gnome-session-bin`, `gnome-settings-daemon` minimum dependencies to `>= 48` and `phosh-mobile-settings` breaks/conflicts to `<< 0.46~` so `deck` installs cleanly with Debian 13's `phosh-mobile-settings` (`0.46.0-1`), alongside versioned `Provides:`.
+  - Support `pkg.deck.unlocked` (`-Dunlocked=true`), `pkg.deck.nopintool` (omit Rust `phosh-pin-tool` crate download in offline chroots), and `nodoc` (`dh_installman` skip).
+
 ## Following upstream
 
 Upstream is not merged automatically. Look at upstream releases and security fixes, and port what is needed by hand. Note the upstream version or commit in the commit message.
