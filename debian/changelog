@@ -1,10 +1,11 @@
 deck (0.59.0-1omnipha4) trixie; urgency=medium
 
-  * Rebuild Debian 13 (trixie) arm64 packages from updated main (399009b)
+  * Rebuild Debian 13 (trixie) arm64 packages from updated main
     including layer-surface fixes to defer out-of-band wl_surface_commit
     across scale changes (#19), freeze updates until initial configure
-    completes (#20), and harden re-entrant layer_surface_closed,
-    PhoshDragSurface, and output removal transitions (#21, #22).
+    completes (#20), harden re-entrant layer_surface_closed,
+    PhoshDragSurface, and output removal transitions (#21, #22), and
+    annotate profile-gated Build-Depends in debian/control.
 
  -- Omnipha Contributors <dev@omnipha.invalid>  Wed, 09 Dec 2026 23:11:43 +0100
 

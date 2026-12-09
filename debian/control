@@ -4,7 +4,7 @@ Priority: optional
 Maintainer: Guido Günther <agx@sigxcpu.org>
 Build-Depends:
  debhelper-compat (= 13),
- cargo | rustup <!pkg.deck.nopintool>,
+ cargo <!pkg.deck.nopintool> | rustup <!pkg.deck.nopintool>,
  gi-docgen <!nodoc>,
  gsettings-desktop-schemas-dev (>= 47),
  libadwaita-1-dev,
@@ -12,7 +12,7 @@ Build-Depends:
  libcallaudio-dev,
  libdconf-dev,
  libevince-dev | libevince-gtk3-dev,
- libgirepository1.0-dev,
+ libgirepository1.0-dev <!pkg.deck.nolib>,
  libgmobile-dev,
  libjson-glib-dev,
  libsecret-1-dev,
@@ -39,12 +39,12 @@ Build-Depends:
  libxml2-utils,
  meson,
  python3-docutils <!nodoc>,
- valac,
+ valac <!pkg.deck.nolib>,
 # for the plugins
  libecal2.0-dev,
  libqrcodegen-dev,
  evolution-data-server-dev,
- universal-ctags,
+ universal-ctags <!nodoc>,
 # to run the tests
  at-spi2-core <!nocheck>,
  black <!nocheck>,
