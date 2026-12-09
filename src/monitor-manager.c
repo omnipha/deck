@@ -178,6 +178,27 @@ phosh_monitor_manager_get_head_from_monitor (PhoshMonitorManager *self, PhoshMon
 }
 
 
+static gboolean
+head_is_logically_enabled (PhoshMonitorManager *self,
+                           PhoshHead           *head,
+                           PhoshHead           *primary_head)
+{
+  if (head->enabled)
+    return TRUE;
+
+  /* When DPMS blanks an output, wlroots marks the head disabled while the
+   * output stays part of the active logical layout (avoiding empty
+   * logical_monitors that crash gnome-control-center). */
+  if (head == primary_head)
+    return TRUE;
+
+  if (phosh_dbus_display_config_get_power_save_mode (PHOSH_DBUS_DISPLAY_CONFIG (self)) != 0)
+    return phosh_monitor_manager_find_monitor (self, head->name) != NULL;
+
+  return FALSE;
+}
+
+
 /*
  * DBus Interface
  */
@@ -222,10 +243,17 @@ phosh_monitor_manager_handle_get_resources (PhoshDBusDisplayConfig *skeleton,
   /* CRTCs (logical monitor) */
   for (int i = 0; i < self->heads->len; i++) {
     PhoshHead *head = g_ptr_array_index (self->heads, i);
+    PhoshHeadMode *mode;
     GVariantBuilder transforms;
 
-    if (!head->enabled) {
+    if (!head_is_logically_enabled (self, head, primary_head)) {
       g_debug ("Skipping disabled %s", head->name);
+      continue;
+    }
+
+    mode = head->mode ?: phosh_head_get_preferred_mode (head);
+    if (!mode) {
+      g_debug ("Skipping %s without mode", head->name);
       continue;
     }
 
@@ -238,8 +266,8 @@ phosh_monitor_manager_handle_get_resources (PhoshDBusDisplayConfig *skeleton,
                            (guint64)i,           /* crtc->crtc_id, */
                            (gint32)head->x,
                            (gint32)head->y,
-                           (gint32)head->mode->width,
-                           (gint32)head->mode->height,
+                           (gint32)mode->width,
+                           (gint32)mode->height,
                            (gint32)0,           /* current_mode_index, */
                            (guint32)head->transform,
                            &transforms,
@@ -502,7 +530,7 @@ phosh_monitor_manager_handle_get_current_state (PhoshDBusDisplayConfig *skeleton
     GVariantBuilder logical_monitor_monitors_builder;
     gboolean is_primary;
 
-    if (!head->enabled)
+    if (!head_is_logically_enabled (self, head, primary_head))
       continue;
 
     g_variant_builder_init (&logical_monitor_monitors_builder,

@@ -42,7 +42,6 @@ struct _PhoshNetworkAuthManager {
   GObject                 parent;
 
   GCancellable           *cancel;
-  GCancellable           *register_cancel;
 
   NMDeviceWifi           *dev;
   ShellNetworkAgent      *network_agent;
@@ -641,23 +640,24 @@ secret_agent_register_cb (GObject      *object,
                           GAsyncResult *result,
                           gpointer      user_data)
 {
-  PhoshNetworkAuthManager *self;
+  GWeakRef *weak_self = user_data;
+  g_autoptr (PhoshNetworkAuthManager) self = NULL;
   NMSecretAgentOld *agent = NM_SECRET_AGENT_OLD (object);
-
   g_autoptr (GError) error = NULL;
+  gboolean registered;
 
-  if (!nm_secret_agent_old_register_finish (agent, result, &error)) {
+  registered = nm_secret_agent_old_register_finish (agent, result, &error);
+  self = g_weak_ref_get (weak_self);
+  g_weak_ref_clear (weak_self);
+  g_free (weak_self);
+
+  if (!registered) {
     g_message ("Error registering network agent: %s", error->message);
-    if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
-      self = PHOSH_NETWORK_AUTH_MANAGER (user_data);
-      g_clear_object (&self->register_cancel);
-    }
     return;
   }
 
-  self = PHOSH_NETWORK_AUTH_MANAGER (user_data);
-  g_clear_object (&self->register_cancel);
-  g_return_if_fail (PHOSH_IS_NETWORK_AUTH_MANAGER (self));
+  if (!self)
+    return;
 
   g_signal_connect_object (self->network_agent, "new-request",
                            G_CALLBACK (secret_request_new_cb),
@@ -676,6 +676,7 @@ on_network_agent_ready (GObject      *source_object,
   g_autoptr (GError) err = NULL;
   PhoshNetworkAuthManager *self;
   GObject *nw_agent;
+  GWeakRef *weak_self;
 
   nw_agent = g_async_initable_new_finish (G_ASYNC_INITABLE (source_object), res, &err);
   if (!nw_agent) {
@@ -686,9 +687,12 @@ on_network_agent_ready (GObject      *source_object,
   self = PHOSH_NETWORK_AUTH_MANAGER (user_data);
   g_return_if_fail (PHOSH_IS_NETWORK_AUTH_MANAGER (self));
   self->network_agent = SHELL_NETWORK_AGENT (nw_agent);
-  self->register_cancel = g_cancellable_new ();
-  nm_secret_agent_old_register_async (NM_SECRET_AGENT_OLD (self->network_agent), self->register_cancel,
-                                      secret_agent_register_cb, self);
+  weak_self = g_new0 (GWeakRef, 1);
+  g_weak_ref_init (weak_self, self);
+  /* Pass NULL cancellable: libnm 1.52.x double-frees the GError inside its
+   * cancellable handler when register_async is cancelled mid-flight. */
+  nm_secret_agent_old_register_async (NM_SECRET_AGENT_OLD (self->network_agent), NULL,
+                                      secret_agent_register_cb, weak_self);
 }
 
 
@@ -727,9 +731,6 @@ static void
 phosh_network_auth_manager_dispose (GObject *object)
 {
   PhoshNetworkAuthManager *self = PHOSH_NETWORK_AUTH_MANAGER (object);
-
-  g_cancellable_cancel (self->register_cancel);
-  g_clear_object (&self->register_cancel);
 
   g_cancellable_cancel (self->cancel);
   g_clear_object (&self->cancel);
