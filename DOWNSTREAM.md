@@ -18,6 +18,8 @@ The name Phosh belongs to the upstream project. This project is not affiliated w
 - `debian/control`: allow `libevince-dev | libevince-gtk3-dev` for Debian trixie build-dep compatibility.
 - `meson.build`: relax `dconf` dependency from `>= 0.49` to `>= 0.40` (Debian trixie ships `0.40.0`).
 - `src/util.h`: check `g_settings_schema_has_key()` in `PHOSH_UTIL_BUILD_KEYBINDING` so missing GNOME 49 `org.gnome.shell.keybindings` keys (e.g. `screen-brightness-up`) do not abort on GNOME 48 / Debian trixie.
+- `tests/meson.build`: include `@datadir@/glib-2.0/schemas` in `GSETTINGS_SCHEMA_DIR` so `phoc`-backed unit/integration tests find `mobi.phosh.phoc` when built against prefix `/opt/omnipha`.
+- Host `/opt/omnipha` chroot build recipe uses `--prefix=/opt/omnipha --libdir=lib/aarch64-linux-gnu -Dcompositor=/opt/omnipha/bin/phoc -Dgtk_doc=false -Dman=false` against `keel` (`phoc`), `wayland` 1.24.0, and `wayland-protocols` 1.50.
 
 ## Following upstream
 

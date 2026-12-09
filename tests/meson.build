@@ -23,7 +23,7 @@ test_env_common.set('G_DEBUG', 'gc-friendly,fatal-warnings')
 test_env_common.set('GSETTINGS_BACKEND', 'memory')
 test_env_common.set(
   'GSETTINGS_SCHEMA_DIR',
-  '@0@/data:@1@'.format(meson.project_build_root(), plugin_schema_path),
+  '@0@/data:@1@:@2@/glib-2.0/schemas'.format(meson.project_build_root(), plugin_schema_path, datadir),
 )
 # Make sure we use Phosh's gsetting prefs
 test_env_common.set('XDG_CURRENT_DESKTOP', 'Phosh:GNOME')
