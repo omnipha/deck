@@ -33,7 +33,7 @@ The name Phosh belongs to the upstream project. This project is not affiliated w
 
 - Debian trixie packaging (`debian/control`, `debian/rules`, `debian/deck.install`, `debian/changelog`):
   - Relax `gnome-shell-common`, `gsettings-desktop-schemas`, `gnome-session-bin`, `gnome-settings-daemon` minimum dependencies to `>= 48` and `phosh-mobile-settings` breaks/conflicts to `<< 0.46~` so `deck` installs cleanly with Debian 13's `phosh-mobile-settings` (`0.46.0-1`), alongside versioned `Provides:`.
-  - Support `pkg.deck.unlocked` (`-Dunlocked=true`), `pkg.deck.nopintool` (omit Rust `phosh-pin-tool` crate download in offline chroots), and `nodoc` (`dh_installman` skip).
+  - Support `pkg.deck.unlocked` (`-Dunlocked=true`), `pkg.deck.nopintool` (omit Rust `phosh-pin-tool` crate download in offline chroots), `pkg.deck.nolib`, and `nodoc` (`dh_installman` skip), with matching build-profile restrictions on `Build-Depends` in `debian/control`.
 
 ## Following upstream
 
