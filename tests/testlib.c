@@ -198,14 +198,14 @@ phosh_test_compositor_new (gboolean heads_stub)
   comp = g_getenv ("PHOSH_TEST_PHOC_BINARY");
   if (!comp) {
     flags |= G_SPAWN_SEARCH_PATH;
-    comp = "phoc";
+    comp = "keel";
   }
 
   phoc_ini = g_getenv ("PHOSH_TEST_PHOC_INI");
   if (phoc_ini == NULL)
     phoc_ini = TEST_PHOC_INI;
 
-  g_test_message ("Using phoc.ini %s", phoc_ini);
+  g_test_message ("Using keel.ini %s", phoc_ini);
   g_assert_true (g_file_test (phoc_ini, G_FILE_TEST_EXISTS));
 
   state = g_new0 (PhoshTestCompositorState, 1);

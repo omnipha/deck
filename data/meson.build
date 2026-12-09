@@ -50,7 +50,7 @@ foreach desktop_file, install : desktop_files
   endif
 endforeach
 
-sessions = ['phosh.session']
+sessions = ['deck.session']
 foreach session : sessions
   desktop = session + '.desktop'
   i18n.merge_file(
@@ -76,8 +76,8 @@ runconf.set('wlrootsdir', libexecdir / 'wlroots')
 runconf.set('compositor', get_option('compositor'))
 
 configure_file(
-  input: 'phosh-session.in',
-  output: 'phosh-session',
+  input: 'deck-session.in',
+  output: 'deck-session',
   install_dir: bindir,
   configuration: runconf,
   install: true,
@@ -128,9 +128,10 @@ install_data([schema] + overrides, install_dir: schemasdir)
 subdir('systemd')
 subdir('icons')
 
-install_data('phoc.ini', install_dir: pkgdatadir)
+install_data('keel.ini', install_dir: pkgdatadir)
+install_symlink('phoc.ini', install_dir: pkgdatadir, pointing_to: 'keel.ini')
 install_data(
-  'wayland-sessions/phosh.desktop',
+  'wayland-sessions/deck.desktop',
   install_dir: 'share/wayland-sessions',
 )
 

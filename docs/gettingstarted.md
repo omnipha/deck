@@ -20,7 +20,7 @@ extend) when running on a laptop.
 Since it acts as a Wayland client it needs a compositor to function
 that provides the necessary protocols (most notably
 wlr-layer-shell). It's usually used with
-[phoc](https://gitlab.gnome.org/World/Phosh/phoc) (the PHOne Compositor).
+[phoc](https://gitlab.gnome.org/World/Phosh/phoc), now Omnipha [keel](https://github.com/omnipha/keel).
 
 On the GNOME side it interfaces with the usual components
 (e.g. [gnome-settings-daemon](https://gitlab.gnome.org/GNOME/gnome-settings-daemon),
@@ -35,7 +35,7 @@ widgets.
 
 Although targeted at touch devices Phosh does not implement a
 on screen keyboard (OSK) but leaves this to separate on-screen
-keyboards like [stevia](https://gitlab.gnome.org/World/Phosh/stevia)
+keyboards like [rudder](https://github.com/omnipha/rudder) (renamed from [stevia](https://gitlab.gnome.org/World/Phosh/stevia))
 or [squeekboard](https://gitlab.gnome.org/World/Phosh/squeekboard).
 
 The above combination of software is also often (a bit imprecisely)
@@ -74,7 +74,7 @@ Since Phosh is in many aspects a regular GTK application it's started
 as part GNOME session so the start sequence looks like
 
 ```sh
-phoc (compositor) -> gnome-session -> phosh (and other session components)
+keel (compositor) -> gnome-session -> deck (and other session components)
 ```
 
 ## Running and Testing Phosh
@@ -94,9 +94,9 @@ Create and enter a container
 distrobox create --image docker.io/library/fedora:latest
 distrobox enter fedora-latest
 sudo dnf install phosh gtk4-demo
-# Runs phoc window to attach Phosh to in the next step:
+# Runs keel window to attach Deck to in the next step:
 WLR_BACKENDS=wayland GSETTINGS_BACKEND=memory \
-                     phoc -C /usr/share/phosh/phoc.ini -E gtk4-demo
+                     keel -C /usr/share/deck/keel.ini -E gtk4-demo
 ```
 
 #### Option 1: Run nested Phosh session with local Phosh git checkout

@@ -1,0 +1,68 @@
+#!/bin/sh
+
+COMPOSITOR="@compositor@"
+KEEL_INI="@pkgdatadir@/keel.ini"
+PHOSH_SESSION_BIN=${DECK_SESSION_BIN:-${PHOSH_SESSION_BIN:-gnome-session}}
+
+help()
+{
+  cat <<EOF
+deck-session - Session start script for Deck
+
+This program is usually invoked by a display manager.
+
+Usage: deck-session
+EOF
+  exit 0
+}
+
+
+version()
+{
+   echo "@version@"
+   exit 0
+}
+
+case "$1" in
+  -h|-\?|--help)
+    help
+    ;;
+  --version)
+    version
+    ;;
+esac
+
+if [ -x @bindir@/keel ]; then
+  COMPOSITOR=@bindir@/keel
+elif [ -x @bindir@/phoc ]; then
+  COMPOSITOR=@bindir@/phoc
+fi
+
+if [ -f /etc/deck/keel.ini ]; then
+  KEEL_INI=/etc/deck/keel.ini
+elif [ -f /etc/phosh/phoc.ini ]; then
+  KEEL_INI=/etc/phosh/phoc.ini
+elif [ ! -f "${KEEL_INI}" ] && [ -f "@pkgdatadir@/phoc.ini" ]; then
+  KEEL_INI="@pkgdatadir@/phoc.ini"
+fi
+
+if [ -f "$HOME/.deckdebug" ]; then
+  echo "WARN: .deckdebug found."
+  . "$HOME/.deckdebug"
+elif [ -f "$HOME/.phoshdebug" ]; then
+  echo "WARN: .phoshdebug found."
+  . "$HOME/.phoshdebug"
+fi
+
+if which systemd-cat >/dev/null 2>&1; then
+  SYSTEMD_CAT="systemd-cat -t keel"
+fi
+
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
+  echo "INFO: No DBus user session found, spawning it."
+  DBUS_RUN_SESSION="dbus-run-session --"
+fi
+
+[ -n "$WLR_BACKENDS" ] || WLR_BACKENDS=drm,libinput
+export WLR_BACKENDS
+exec $SYSTEMD_CAT $DBUS_RUN_SESSION "${COMPOSITOR}" -v -S -C "${KEEL_INI}" -E "${PHOSH_SESSION_BIN} --session=deck"

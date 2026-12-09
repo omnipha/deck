@@ -1,3 +1,11 @@
+deck (0.59.0-1) experimental; urgency=medium
+
+  * Rename source, binaries, library (libdeck-0.45), session, systemd units,
+    docs, and Debian packaging from phosh to deck (omnipha/deck#1) with
+    Provides/Replaces/Conflicts compatibility.
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Wed, 09 Dec 2026 08:40:00 +0100
+
 phosh (0.59.0) experimental; urgency=medium
 
   [ Cynosure ]

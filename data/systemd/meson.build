@@ -3,7 +3,7 @@ foreach component : gsd_required_components
   gsd_wants += 'Wants=' + component + '.target\n'
 endforeach
 
-session_dropins = ['gnome-session@phosh.target.d']
+session_dropins = ['gnome-session@deck.target.d']
 
 sessionconf = configuration_data()
 sessionconf.set('gsd_wants', gsd_wants)
@@ -11,7 +11,7 @@ sessionconf.set('app_id', app_id)
 
 foreach session_dropin : session_dropins
   configure_file(
-    input: 'phosh.session.conf.in',
+    input: 'deck.session.conf.in',
     output: 'session.conf',
     install_dir: systemduserdir / session_dropin,
     configuration: sessionconf,
@@ -22,13 +22,21 @@ endforeach
 serviceconf = configuration_data()
 serviceconf.set('libexecdir', libexecdir)
 configure_file(
-  input: 'mobi.phosh.Shell.service.in',
-  output: 'mobi.phosh.Shell.service',
+  input: 'deck.service.in',
+  output: 'deck.service',
   install_dir: systemduserdir,
   configuration: serviceconf,
   install: true,
 )
 
-foreach type : ['Shell', 'OSK']
-  install_data(f'mobi.phosh.@type@.target', install_dir: systemduserdir)
-endforeach
+install_data('deck.target', 'mobi.phosh.OSK.target', install_dir: systemduserdir)
+install_symlink(
+  'mobi.phosh.Shell.service',
+  install_dir: systemduserdir,
+  pointing_to: 'deck.service',
+)
+install_symlink(
+  'mobi.phosh.Shell.target',
+  install_dir: systemduserdir,
+  pointing_to: 'deck.target',
+)

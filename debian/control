@@ -1,4 +1,4 @@
-Source: phosh
+Source: deck
 Section: x11
 Priority: optional
 Maintainer: Guido Günther <agx@sigxcpu.org>
@@ -59,7 +59,7 @@ Build-Depends:
  librsvg2-common <!nocheck>,
  network-manager <!nocheck>,
  pipewire <!nocheck>,
- phoc (>= 0.44~) <!nocheck>,
+ keel (>= 0.44~) <!nocheck>,
  python3-dbusmock (>= 0.32.1) <!nocheck>,
  python3-pytest <!nocheck>,
  gir1.2-umockdev-1.0 <!nocheck>,
@@ -69,10 +69,10 @@ Build-Depends:
  xmlstarlet <!nocheck>,
  xvfb <!nocheck>,
 Standards-Version: 4.7.0
-Homepage: https://phosh.mobi/
+Homepage: https://github.com/omnipha/deck
 Rules-Requires-Root: no
 
-Package: phosh
+Package: deck
 Architecture: any
 Depends:
  fonts-lato,
@@ -80,8 +80,8 @@ Depends:
  gsettings-desktop-schemas (>= 49),
  libcap2-bin,
  libqrcodegen1,
- phoc (>= 0.52.0),
- phosh-common (= ${source:Version}),
+ keel (>= 0.52.0),
+ deck-common (= ${source:Version}),
  ${misc:Depends},
  ${shlibs:Depends},
 Recommends:
@@ -94,101 +94,137 @@ Recommends:
  kbd,
  librsvg2-common,
  network-manager-config-connectivity-debian,
- phosh-mobile-tweaks,
- phosh-osk-stevia,
- phosh-plugins,
+ deck-mobile-tweaks,
+ rudder,
+ deck-plugins,
  slurp,
 Provides:
  notification-daemon,
  polkit-1-auth-agent,
+ phosh,
+Replaces:
+ phosh,
+Conflicts:
+ phosh,
 Breaks:
  gnome-control-center (<< 42),
  gnome-settings-daemon (<< 49),
  libgtk-3-0 (<< 3.24.30),
  xdg-desktop-portal-phosh (<< 0.44~),
 Description: Pure Wayland shell for mobile devices
- Phosh is a graphical shell for Wayland compositors speaking the layer-surface
+ Deck is the Omnipha graphical shell (renamed from Phosh) for Wayland compositors speaking the layer-surface
  protocol and aimed at mobile devices like smart phones and tablets using touch
  based inputs and small screens.
  .
- It's part of the Phosh Mobile Environment based on GNOME/GTK. For the full
- stack see the phosh-full and phosh-core metapackages.
+ It's part of the Omnipha Deck mobile environment.
 
-Package: phosh-doc
+Package: deck-doc
 Architecture: all
 Multi-Arch: foreign
 Section: doc
 Build-Profiles: <!nodoc>
+Provides:
+ phosh-doc,
+Replaces:
+ phosh-doc,
+Conflicts:
+ phosh-doc,
 Depends:
  ${misc:Depends},
 Description: Pure Wayland shell for mobile devices - development documentation
- Phosh is a graphical shell for Wayland compositors speaking the layer-surface
+ Deck is the Omnipha graphical shell (renamed from Phosh) for Wayland compositors speaking the layer-surface
  protocol and aimed at mobile devices like smart phones and tablets using touch
  based inputs and small screens.
  .
  This package contains the development documentation.
 
-Package: phosh-common
+Package: deck-common
 Architecture: all
 Multi-Arch: foreign
 Depends:
  ${misc:Depends},
+Provides:
+ phosh-common,
+Replaces:
+ phosh-common,
 Conflicts:
+ phosh-common,
+ deck (<< 0.45~rc1-3~),
  phosh (<< 0.45~rc1-3~),
  phosh-mobile-settings (<< 0.59.0~),
 Description: Pure Wayland shell for mobile devices - Common files
- Phosh is a graphical shell for Wayland compositors speaking the layer-surface
+ Deck is the Omnipha graphical shell (renamed from Phosh) for Wayland compositors speaking the layer-surface
  protocol and aimed at mobile devices like smart phones and tablets using touch
  based inputs and small screens.
  .
- This package contains arch-independent files needed by phosh and libphosh.
+ This package contains arch-independent files needed by deck and libdeck.
 
-Package: phosh-mobile-tweaks
+Package: deck-mobile-tweaks
 Architecture: all
+Provides:
+ phosh-mobile-tweaks,
+Replaces:
+ phosh-mobile-tweaks,
+Conflicts:
+ phosh-mobile-tweaks,
 Depends:
  dconf-gsettings-backend | gsettings-backend,
  ${misc:Depends},
 Description: Pure Wayland shell for mobile devices - GSettings tweaks
- Phosh is a graphical shell for Wayland compositors speaking the layer-surface
+ Deck is the Omnipha graphical shell (renamed from Phosh) for Wayland compositors speaking the layer-surface
  protocol and aimed at mobile devices like smart phones and tablets using touch
  based inputs and small screens.
  .
  This package contains settings to improve behaviour on mobile devices.
 
-Package: phosh-plugins
+Package: deck-plugins
 Architecture: any
+Provides:
+ phosh-plugins,
+Replaces:
+ phosh-plugins,
+Conflicts:
+ phosh-plugins,
 Depends:
  gsettings-desktop-schemas,
- phoc (>= 0.13.1),
- phosh (= ${binary:Version}),
+ keel (>= 0.13.1),
+ deck (= ${binary:Version}),
  ${misc:Depends},
  ${shlibs:Depends},
 Breaks:
  phosh-mobile-settings (<< 0.59.0~),
 Description: Pure Wayland shell for mobile devices - Plugins
- Phosh is a graphical shell for Wayland compositors speaking the layer-surface
+ Deck is the Omnipha graphical shell (renamed from Phosh) for Wayland compositors speaking the layer-surface
  protocol and aimed at mobile devices like smart phones and tablets using touch
  based inputs and small screens.
  .
  This package contains additional plugins.
 
-Package: phosh-dev
+Package: deck-dev
 Architecture: any
+Provides:
+ phosh-dev,
+Replaces:
+ phosh-dev,
+Conflicts:
+ phosh-dev,
 Depends:
  gsettings-desktop-schemas-dev,
  ${misc:Depends},
  ${shlibs:Depends},
 Description: Pure Wayland shell for mobile devices - development files
- Phosh is a graphical shell for Wayland compositors speaking the layer-surface
+ Deck is the Omnipha graphical shell (renamed from Phosh) for Wayland compositors speaking the layer-surface
  protocol and aimed at mobile devices like smart phones and tablets using touch
  based inputs and small screens.
  .
  This package contains the development files.
 
-Package: libphosh-0.45-dev
+Package: libdeck-0.45-dev
 Architecture: any
 Section: libdevel
-Build-Profiles: <!pkg.phosh.nolib>
+Build-Profiles: <!pkg.deck.nolib>
+Provides:
+ libphosh-0.45-dev,
 Depends:
  libappstream-dev,
  libcallaudio-dev,
@@ -202,53 +238,68 @@ Depends:
  libhandy-1-dev,
  libmm-glib-dev,
  libnm-dev,
- libphosh-0.45-0 (= ${binary:Version}),
+ libdeck-0.45-0 (= ${binary:Version}),
  libpipewire-0.3-dev,
  libpolkit-agent-1-dev,
  libpulse-dev,
  libsecret-1-dev,
  libsoup-3.0-dev,
  libupower-glib-dev,
- phosh-dev (= ${binary:Version}),
+ deck-dev (= ${binary:Version}),
  ${misc:Depends},
  ${shlibs:Depends},
 Breaks:
  libphosh0-42-dev,
 Replaces:
+ libphosh-0.45-dev,
  libphosh0-42-dev,
+Conflicts:
+ libphosh-0.45-dev,
 Description: Pure Wayland shell for mobile devices - binding development files
- Phosh is a graphical shell for Wayland compositors speaking the layer-surface
+ Deck is the Omnipha graphical shell (renamed from Phosh) for Wayland compositors speaking the layer-surface
  protocol and aimed at mobile devices like smart phones and tablets using touch
  based inputs and small screens.
  .
  This package contains the development files for language bindings
 
-Package: libphosh-0.45-0
+Package: libdeck-0.45-0
 Architecture: any
 Section: libs
 Multi-Arch: same
-Build-Profiles: <!pkg.phosh.nolib>
+Build-Profiles: <!pkg.deck.nolib>
+Provides:
+ libphosh-0.45-0,
+Replaces:
+ libphosh-0.45-0,
+Conflicts:
+ libphosh-0.45-0,
 Depends:
- phosh-common (>= 0.45.0),
+ deck-common (>= 0.45.0),
  ${misc:Depends},
  ${shlibs:Depends},
 Description: Pure Wayland shell for mobile devices - binding shared library
- Phosh is a graphical shell for Wayland compositors speaking the layer-surface
+ Deck is the Omnipha graphical shell (renamed from Phosh) for Wayland compositors speaking the layer-surface
  protocol and aimed at mobile devices like smart phones and tablets using touch
  based inputs and small screens.
  .
  This package contains the shared library for language bindings.
 
-Package: gir1.2-phosh-0-dev
+Package: gir1.2-deck-0-dev
 Architecture: any
 Section: libdevel
-Build-Profiles: <!pkg.phosh.nolib>
+Build-Profiles: <!pkg.deck.nolib>
+Provides:
+ gir1.2-phosh-0-dev,
+Replaces:
+ gir1.2-phosh-0-dev,
+Conflicts:
+ gir1.2-phosh-0-dev,
 Depends:
- libphosh-0.45-0 (= ${binary:Version}),
+ libdeck-0.45-0 (= ${binary:Version}),
  ${misc:Depends},
  ${shlibs:Depends},
 Description: Pure Wayland shell for mobile devices - GObject introspection data
- Phosh is a graphical shell for Wayland compositors speaking the layer-surface
+ Deck is the Omnipha graphical shell (renamed from Phosh) for Wayland compositors speaking the layer-surface
  protocol and aimed at mobile devices like smart phones and tablets using touch
  based inputs and small screens.
  .

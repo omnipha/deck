@@ -5,7 +5,7 @@ endif
 searchd_args = ['-DG_LOG_USE_STRUCTURED', '-DG_LOG_DOMAIN="mobi.phosh.Shell.Search"']
 
 executable(
-  'phosh-searchd',
+  'deck-searchd',
   ['searchd.c', 'search-provider.c'],
   include_directories: [root_inc],
   dependencies: phosh_search_dep,

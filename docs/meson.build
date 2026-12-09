@@ -10,8 +10,8 @@ if get_option('gtk_doc')
   toml_data.set('VERSION', meson.project_version())
 
   phosh_toml = configure_file(
-    input: 'phosh.toml.in',
-    output: 'phosh.toml',
+    input: 'deck.toml.in',
+    output: 'deck.toml',
     configuration: toml_data,
   )
 
@@ -28,9 +28,9 @@ if get_option('gtk_doc')
   docs_dir = datadir / 'doc'
 
   custom_target(
-    'phosh-doc',
+    'deck-doc',
     input: [phosh_toml, phosh_gir[0]],
-    output: 'phosh-0',
+    output: 'deck-0',
     command: [
       gidocgen,
       'generate',
@@ -52,7 +52,7 @@ if get_option('gtk_doc')
 endif
 
 if get_option('man')
-  manpages = [['phosh', 1], ['phosh.gsettings', 5], ['phosh-session', 1]]
+  manpages = [['deck', 1], ['deck.gsettings', 5], ['deck-session', 1]]
 
   rst2man = find_program('rst2man', 'rst2man.py', required: false)
   if not rst2man.found()

@@ -8,8 +8,7 @@ deck is part of a three-repo set: deck (shell), [keel](https://github.com/omniph
 
 ## Status
 
-- Imported from upstream v0.59.0 as a single commit, no code changes yet.
-- Source, binary and package names are still the upstream names (`phosh`); renaming is planned.
+- Renamed from upstream `phosh` to `deck` (`omnipha/deck#1`).
 - Origin, credits and deviations: [DOWNSTREAM.md](DOWNSTREAM.md).
 
 ## Build
@@ -29,10 +28,10 @@ Start the compositor ([keel](https://github.com/omnipha/keel)), then the shell:
 ```sh
 _build/run
 # or, with keel built in ../keel:
-../keel/_build/run -C ./data/phoc.ini -E _build/run
+../keel/_build/run -C ./data/keel.ini -E _build/run
 ```
 
-On an installed system: `systemctl start phosh` (runs as uid 1000).
+On an installed system: `systemctl start deck` (runs as uid 1000).
 
 ## Layout
 

@@ -6,7 +6,7 @@ subdir('search')
 subdir('settings')
 subdir('gtk-list-models')
 
-phosh_enums_header_subdir = 'phosh'
+phosh_enums_header_subdir = 'deck'
 
 install_headers(schema_enum_headers, subdir: phosh_enums_header_subdir)
 
@@ -42,9 +42,9 @@ pkgconfig.generate(
   subdirs: phosh_enums_header_subdir,
   version: meson.project_version(),
   install_dir: libdir / 'pkgconfig',
-  filebase: 'phosh-settings',
-  name: 'phosh-settings-schemas',
-  description: 'Shared gsettings schema and enum headers for Phosh',
+  filebase: 'deck-settings',
+  name: 'deck-settings-schemas',
+  description: 'Shared gsettings schema and enum headers for Deck',
 )
 
 phosh_resources = gnome.compile_resources(
@@ -519,7 +519,7 @@ phosh_lib_inc = [
 
 # A static library used by tests and tools
 phosh_tool_lib = static_library(
-  'phosh-tool',
+  'deck-tool',
   [
     phosh_tool_sources,
     phosh_tool_headers,
@@ -543,7 +543,7 @@ phosh_tool_dep = declare_dependency(
 
 # A library containing everything
 phosh_lib = both_libraries(
-  'phosh-@0@'.format(libphosh_api_version),
+  'deck-@0@'.format(libphosh_api_version),
   phosh_headers,
   phosh_sources,
   sources: [phosh_generated_headers, generated_dbus_sources],
@@ -634,7 +634,7 @@ if enable_introspection or bindings_lib
     sources: phosh_gir_sources,
     nsversion: '0',
     namespace: 'Phosh',
-    export_packages: 'libphosh-@0@'.format(libphosh_api_version),
+    export_packages: 'libdeck-@0@'.format(libphosh_api_version),
     symbol_prefix: 'phosh',
     identifier_prefix: 'Phosh',
     link_with: phosh_lib,
@@ -658,13 +658,13 @@ endif
 if bindings_lib
   pkgconfig.generate(
     phosh_lib,
-    name: 'libphosh',
-    subdirs: 'libphosh-@0@'.format(libphosh_api_version),
-    filebase: 'libphosh-@0@'.format(libphosh_api_version),
+    name: 'libdeck',
+    subdirs: 'libdeck-@0@'.format(libphosh_api_version),
+    filebase: 'libdeck-@0@'.format(libphosh_api_version),
     version: meson.project_version(),
-    description: 'Library for building components embedding Phosh',
-    requires: 'phosh-settings',
-    url: 'https://world.pages.gitlab.gnome.org/Phosh/phosh/',
+    description: 'Library for building components embedding Deck',
+    requires: 'deck-settings',
+    url: 'https://github.com/omnipha/deck',
   )
 
   install_headers(['libphosh.h', libphosh_headers], subdir: lib_inc_subdir)
@@ -672,7 +672,7 @@ if bindings_lib
   apiversion = '0.0'
   if get_option('vapi')
     libphosh_vapi = gnome.generate_vapi(
-      'libphosh-' + libphosh_api_version,
+      'libdeck-' + libphosh_api_version,
       sources: phosh_gir[0],
       packages: ['gio-2.0', 'gtk+-3.0', 'gnome-desktop-3.0', 'libnm'],
       install: true,
@@ -686,7 +686,7 @@ phosh_export_sym_link_arg = '-Wl,--dynamic-list=@0@'.format(
   dynamic_list.full_path(),
 )
 phosh = executable(
-  'phosh',
+  'deck',
   'main.c',
   dependencies: phosh_static_lib_dep,
   link_depends: dynamic_list,

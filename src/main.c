@@ -7,7 +7,7 @@
  * Author: Guido Günther <agx@sigxcpu.org>
  */
 
-#define G_LOG_DOMAIN "phosh-main"
+#define G_LOG_DOMAIN "deck-main"
 
 #include "phosh-config.h"
 
@@ -53,7 +53,7 @@ on_shutdown_signal (gpointer unused)
 G_NORETURN static void
 print_version (void)
 {
-  printf ("Phosh %s - A Wayland shell for mobile devices\n", PHOSH_VERSION);
+  printf ("Deck %s - A Wayland shell for mobile devices\n", PHOSH_VERSION);
   exit (0);
 }
 
@@ -62,7 +62,7 @@ static void
 on_shell_ready (PhoshShell *shell, GTimer *timer)
 {
   g_timer_stop (timer);
-  g_message ("Phosh ready after %.2fs", g_timer_elapsed (timer, NULL));
+  g_message ("Deck ready after %.2fs", g_timer_elapsed (timer, NULL));
 
   /* Inform systemd we're up */
   sd_notify (0, "READY=1");
