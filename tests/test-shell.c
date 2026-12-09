@@ -10,10 +10,12 @@
 
 #include "shell-priv.h"
 #include "background-manager.h"
+#include "layout-manager.h"
 #include "phosh-wayland.h"
 #include "wall-clock.h"
 
 #include <glib.h>
+#include <glib/gstdio.h>
 #include <handy.h>
 
 
@@ -185,6 +187,86 @@ test_shell_new_two_outputs (PhoshTestCompositorFixture *fixture, gconstpointer u
 }
 
 
+static void
+test_shell_external_display_panel (PhoshTestCompositorFixture *fixture, gconstpointer unused)
+{
+  g_autoptr (GError) err = NULL;
+  g_autofree char *tmp_dir = NULL;
+  g_autofree char *panel_dir = NULL;
+  g_autofree char *panel_path = NULL;
+  g_autofree char *prev_data_home = g_strdup (g_getenv ("XDG_DATA_HOME"));
+  PhoshShell *shell;
+  PhoshLayoutManager *lm;
+  GLogLevelFlags flags;
+  guint network_shift = 0, indicators_shift = 0, settings_shift = 0;
+  gboolean success;
+
+  tmp_dir = g_dir_make_tmp ("phosh-panel-XXXXXX", &err);
+  g_assert_no_error (err);
+
+  panel_dir = g_build_filename (tmp_dir, "gmobile", "display-panels", NULL);
+  g_assert_cmpint (g_mkdir_with_parents (panel_dir, 0755), ==, 0);
+
+  panel_path = g_build_filename (panel_dir, "omnipha,test-cutout.json", NULL);
+  g_file_set_contents (panel_path,
+                       "{\n"
+                       "  \"name\": \"Test Cutout\",\n"
+                       "  \"x-res\": 720,\n"
+                       "  \"y-res\": 1440,\n"
+                       "  \"border-radius\": 60,\n"
+                       "  \"width\": 70,\n"
+                       "  \"height\": 140,\n"
+                       "  \"cutouts\": [\n"
+                       "    {\n"
+                       "      \"name\": \"camera-pill\",\n"
+                       "      \"path\": \"M 580,20 L 690,20 L 690,64 L 580,64 Z\"\n"
+                       "    }\n"
+                       "  ]\n"
+                       "}\n",
+                       -1,
+                       &err);
+  g_assert_no_error (err);
+
+  g_setenv ("XDG_DATA_HOME", tmp_dir, TRUE);
+  g_setenv ("GMOBILE_DT_COMPATIBLES", "omnipha,test-cutout", TRUE);
+  g_setenv ("PHOSH_DEBUG", "fake-builtin", TRUE);
+
+  shell = phosh_test_get_shell (&flags);
+  phosh_shell_set_default (shell);
+
+  g_idle_add (on_idle, &success);
+  gtk_main ();
+
+  g_log_set_always_fatal (flags);
+  g_assert_true (success);
+
+  lm = phosh_shell_get_layout_manager (shell);
+  g_assert_true (PHOSH_IS_LAYOUT_MANAGER (lm));
+  phosh_layout_manager_get_box_shifts (lm, &network_shift, &indicators_shift, &settings_shift);
+  g_assert_cmpuint (indicators_shift, >, network_shift);
+  g_assert_cmpuint (indicators_shift, >=, 70);
+  g_assert_cmpuint (phosh_layout_manager_get_clock_box_shift (lm), >=, 30);
+
+  g_assert_finalize_object (shell);
+  phosh_test_drain_events ();
+
+  g_unsetenv ("PHOSH_DEBUG");
+  g_unsetenv ("GMOBILE_DT_COMPATIBLES");
+  if (prev_data_home)
+    g_setenv ("XDG_DATA_HOME", prev_data_home, TRUE);
+  else
+    g_unsetenv ("XDG_DATA_HOME");
+
+  g_unlink (panel_path);
+  g_rmdir (panel_dir);
+  {
+    g_autofree char *gmobile_dir = g_build_filename (tmp_dir, "gmobile", NULL);
+    g_rmdir (gmobile_dir);
+  }
+  g_rmdir (tmp_dir);
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -197,6 +279,8 @@ main (int argc, char *argv[])
               compositor_setup, test_shell_new, compositor_teardown);
   g_test_add ("/phosh/shell/dualhead", PhoshTestCompositorFixture, NULL,
               compositor_setup_dualhead, test_shell_new_two_outputs, compositor_teardown);
+  g_test_add ("/phosh/shell/external-display-panel", PhoshTestCompositorFixture, NULL,
+              compositor_setup, test_shell_external_display_panel, compositor_teardown);
 
   return g_test_run ();
 }

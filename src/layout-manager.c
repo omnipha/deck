@@ -412,6 +412,69 @@ phosh_layout_manager_class_init (PhoshLayoutManagerClass *klass)
 }
 
 
+static GmDisplayPanel *
+load_display_panel_from_dir (const char *base_dir, const char *compatible)
+{
+  g_autofree char *filename = NULL;
+  g_autofree char *path = NULL;
+  g_autofree char *data = NULL;
+  g_autoptr (GError) err = NULL;
+  GmDisplayPanel *panel;
+
+  if (base_dir == NULL || compatible == NULL || compatible[0] == '\0' ||
+      strchr (compatible, '/') != NULL) {
+    return NULL;
+  }
+
+  filename = g_strdup_printf ("%s.json", compatible);
+  path = g_build_filename (base_dir, "gmobile", "display-panels", filename, NULL);
+  if (!g_file_test (path, G_FILE_TEST_IS_REGULAR))
+    return NULL;
+
+  if (!g_file_get_contents (path, &data, NULL, &err)) {
+    g_warning ("Failed to read display panel file %s: %s", path, err->message);
+    return NULL;
+  }
+
+  panel = gm_display_panel_new_from_data (data, &err);
+  if (!panel) {
+    g_warning ("Failed to parse display panel file %s: %s", path, err->message);
+    return NULL;
+  }
+
+  g_debug ("Loaded external display panel from %s", path);
+  return panel;
+}
+
+
+static GmDisplayPanel *
+load_display_panel_from_data_dirs (const char * const *compatibles)
+{
+  const char * const *system_dirs = g_get_system_data_dirs ();
+  const char *xdg_data_home = g_getenv ("XDG_DATA_HOME");
+  const char *user_dir = (xdg_data_home && xdg_data_home[0] != '\0') ? xdg_data_home : g_get_user_data_dir ();
+
+  if (compatibles == NULL)
+    return NULL;
+
+  for (int i = 0; compatibles[i] != NULL; i++) {
+    GmDisplayPanel *panel;
+
+    panel = load_display_panel_from_dir (user_dir, compatibles[i]);
+    if (panel)
+      return panel;
+
+    for (int j = 0; system_dirs && system_dirs[j] != NULL; j++) {
+      panel = load_display_panel_from_dir (system_dirs[j], compatibles[i]);
+      if (panel)
+        return panel;
+    }
+  }
+
+  return NULL;
+}
+
+
 static void
 phosh_layout_manager_init (PhoshLayoutManager *self)
 {
@@ -435,6 +498,8 @@ phosh_layout_manager_init (PhoshLayoutManager *self)
   if (compatibles != NULL) {
     info = gm_device_info_new ((const char * const *)compatibles);
     g_set_object (&self->panel, gm_device_info_get_display_panel (info));
+    if (self->panel == NULL)
+      self->panel = load_display_panel_from_data_dirs ((const char * const *)compatibles);
   }
 
   if (self->panel) {
