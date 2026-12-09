@@ -531,6 +531,72 @@ test_phosh_monitor_manager_current_state (PhoshTestFullShellFixture *fixture, gc
 
 
 static void
+test_phosh_monitor_manager_dpms_blanked (PhoshTestFullShellFixture *fixture, gconstpointer unused)
+{
+  g_autoptr (GError) err = NULL;
+  g_autoptr (PhoshDBusDisplayConfig) proxy = NULL;
+  g_autoptr (GVariant) monitors = NULL;
+  g_autoptr (GVariant) logical = NULL;
+  g_autoptr (GVariant) props = NULL;
+  g_autoptr (GVariant) crtcs = NULL;
+  g_autoptr (GVariant) outputs = NULL;
+  g_autoptr (GVariant) modes = NULL;
+  GVariantIter iter;
+  guint serial;
+  int max_w, max_h;
+  gboolean success;
+
+  g_assert_nonnull (g_async_queue_timeout_pop (fixture->queue, POP_TIMEOUT));
+
+  proxy = phosh_dbus_display_config_proxy_new_for_bus_sync (G_BUS_TYPE_SESSION,
+                                                            G_DBUS_PROXY_FLAGS_NONE,
+                                                            BUS_NAME,
+                                                            OBJECT_PATH,
+                                                            NULL,
+                                                            &err);
+  g_assert_no_error (err);
+  g_assert_true (PHOSH_DBUS_IS_DISPLAY_CONFIG_PROXY (proxy));
+
+  /* Blank primary output via DisplayConfig PowerSaveMode = 3 (DPMS off) */
+  phosh_dbus_display_config_set_power_save_mode (proxy, 3);
+  g_usleep (200000);
+
+  success = phosh_dbus_display_config_call_get_current_state_sync (proxy,
+                                                                   &serial,
+                                                                   &monitors,
+                                                                   &logical,
+                                                                   &props,
+                                                                   NULL,
+                                                                   &err);
+  g_assert_no_error (err);
+  g_assert_true (success);
+
+  g_variant_iter_init (&iter, monitors);
+  g_assert_cmpint (g_variant_iter_n_children (&iter), ==, 1);
+
+  g_variant_iter_init (&iter, logical);
+  g_assert_cmpint (g_variant_iter_n_children (&iter), ==, 1);
+
+  success = phosh_dbus_display_config_call_get_resources_sync (proxy,
+                                                               &serial,
+                                                               &crtcs,
+                                                               &outputs,
+                                                               &modes,
+                                                               &max_w,
+                                                               &max_h,
+                                                               NULL,
+                                                               &err);
+  g_assert_no_error (err);
+  g_assert_true (success);
+
+  g_variant_iter_init (&iter, crtcs);
+  g_assert_cmpint (g_variant_iter_n_children (&iter), ==, 1);
+
+  phosh_dbus_display_config_set_power_save_mode (proxy, 0);
+}
+
+
+static void
 test_phosh_monitor_manager_night_light_no_gamma (PhoshTestFullShellFixture *fixture,
                                                  gconstpointer              unused)
 {
@@ -640,6 +706,8 @@ main (int argc, char *argv[])
 
   PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/monitor-manager/current_state", cfg,
                              test_phosh_monitor_manager_current_state);
+  PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/monitor-manager/dpms_blanked", cfg,
+                             test_phosh_monitor_manager_dpms_blanked);
   PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/monitor-manager/night_light_no_gamma", cfg,
                              test_phosh_monitor_manager_night_light_no_gamma);
 #ifdef HAVE_WAYLAND_SERVER
