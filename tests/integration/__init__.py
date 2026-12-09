@@ -81,7 +81,7 @@ class Phosh:
             return "headless"
 
     def spawn_nested(self):
-        phoc_ini = os.path.join(self.topsrcdir, "data", "phoc.ini")
+        phoc_ini = os.path.join(self.topsrcdir, "data", "keel.ini")
         runscript = os.path.join(self.topbuilddir, "run")
 
         env = os.environ.copy()
@@ -92,9 +92,9 @@ class Phosh:
         # Add test's special requirements
         env = env | self.env
 
-        # Spawn phoc -E .../run
+        # Spawn keel -E .../run
         cmd = self.wrapper + [
-            "phoc",
+            "keel",
             "--no-xwayland",
             "-C",
             phoc_ini,
@@ -112,8 +112,8 @@ class Phosh:
             set_nonblock(fd)
 
         assert self.wait_for_output(
-            stderr_msg="Phosh ready after"
-        ), f"""Phosh did not start: exit status: {self.process.returncode}
+            stderr_msg="Deck ready after"
+        ), f"""Deck did not start: exit status: {self.process.returncode}
             stderr: {self.stderr}
             stdout: {self.stdout}"""
 

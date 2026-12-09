@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Phone Shell
+Name=Deck
 Comment=Window management and application launching for mobile
-Exec=@libexecdir@/phosh
+Exec=@libexecdir@/deck
 Categories=System;GNOME;GTK;Core;
 OnlyShowIn=GNOME;
 NoDisplay=true

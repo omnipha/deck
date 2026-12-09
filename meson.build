@@ -1,5 +1,5 @@
 project(
-  'phosh',
+  'deck',
   'c',
   version: '0.59.0',
   license: 'GPL-3.0-or-later',
@@ -16,7 +16,7 @@ libphosh_api_version = '0.45'
 
 app_id = 'mobi.phosh.Shell'
 ver_parts = meson.project_version().split('.')
-lib_inc_subdir = 'libphosh-@0@'.format(libphosh_api_version)
+lib_inc_subdir = 'libdeck-@0@'.format(libphosh_api_version)
 
 prefix = get_option('prefix')
 bindir = prefix / get_option('bindir')
@@ -30,9 +30,9 @@ pkgdatadir = datadir / meson.project_name()
 pkglibdir = libdir / meson.project_name()
 systemddir = prefix / 'lib' / 'systemd'
 systemduserdir = systemddir / 'user'
-plugins_dir = prefix / libdir / 'phosh' / 'plugins'
-plugin_prefs_dir = prefix / libdir / 'phosh' / 'plugins' / 'prefs'
-phosh_plugin_icon_dir = datadir / 'phosh' / 'plugins' / 'icons'
+plugins_dir = prefix / libdir / 'deck' / 'plugins'
+plugin_prefs_dir = prefix / libdir / 'deck' / 'plugins' / 'prefs'
+phosh_plugin_icon_dir = datadir / 'deck' / 'plugins' / 'icons'
 servicedir = datadir / 'dbus-1' / 'services'
 schemasdir = datadir / 'glib-2.0/schemas'
 lib_inc_dir = prefix / get_option('includedir') / lib_inc_subdir
@@ -221,7 +221,7 @@ have_memfd_create = cc.has_function(
 )
 
 config_h = configuration_data()
-config_h.set_quoted('GETTEXT_PACKAGE', 'phosh')
+config_h.set_quoted('GETTEXT_PACKAGE', 'deck')
 config_h.set_quoted('LOCALEDIR', localedir)
 config_h.set_quoted('PHOSH_PLUGINS_DIR', plugins_dir)
 config_h.set_quoted('PHOSH_VERSION', meson.project_version())

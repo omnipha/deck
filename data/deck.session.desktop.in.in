@@ -1,4 +1,4 @@
 [GNOME Session]
 # Translators: this is the session name, no need to translate it
-Name=Phosh
+Name=Deck
 RequiredComponents=@required_components@

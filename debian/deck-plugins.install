@@ -1,0 +1,5 @@
+usr/lib/*/deck/plugins/*.plugin
+usr/lib/*/deck/plugins/libphosh-plugin-*.so
+usr/lib/*/deck/plugins/prefs/libphosh-plugin-prefs-*.so
+usr/share/glib-2.0/schemas/mobi.phosh.plugins.*.gschema.xml
+usr/share/deck/plugins/icons/*.svg

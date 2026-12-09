@@ -1,4 +1,4 @@
-phosh_plugin_header_subdir = 'phosh'
+phosh_plugin_header_subdir = 'deck'
 
 adw_ver = '1.5'
 gtk4_ver = '4.12'
@@ -53,9 +53,9 @@ pkgconfig.generate(
   subdirs: phosh_plugin_header_subdir,
   version: meson.project_version(),
   install_dir: libdir / 'pkgconfig',
-  filebase: 'phosh-plugins',
-  name: 'phosh-plugins',
-  description: 'Phosh plugin configuration data',
+  filebase: 'deck-plugins',
+  name: 'deck-plugins',
+  description: 'Deck plugin configuration data',
 )
 
 lockscreen_plugins = [
@@ -100,7 +100,7 @@ if get_option('lockscreen-plugins') or get_option('quick-setting-plugins')
 
   # Like phosh-config.h but for preference plugins
   plugin_prefs_config = configuration_data()
-  plugin_prefs_config.set_quoted('GETTEXT_PACKAGE', 'phosh')
+  plugin_prefs_config.set_quoted('GETTEXT_PACKAGE', 'deck')
   plugin_prefs_config.set_quoted('LOCALEDIR', localedir)
   plugin_prefs_config_h = configure_file(
     output: 'phosh-plugin-prefs-config.h',

@@ -4,7 +4,7 @@ option('tests',
 
 option('phoc_tests',
        type: 'feature', value: 'auto',
-       description: 'Whether to enable tests that need phoc')
+       description: 'Whether to enable tests that need keel/phoc')
 
 option('gtk_doc',
        type: 'boolean', value: false,
@@ -15,8 +15,8 @@ option('man',
        description : 'generate man pages (requires rst2man)')
 
 option('compositor',
-       type: 'string', value: '/usr/bin/phoc',
-       description: 'Path to the Phoc compositor for use in the launcher script')
+       type: 'string', value: '/usr/bin/keel',
+       description: 'Path to the Keel compositor for use in the launcher script')
 
 option('callui-i18n',
        type: 'boolean', value: false,
@@ -62,4 +62,4 @@ option('abi-check',
 
 option('searchd',
        type: 'boolean', value: false,
-       description: 'Enable build and installation of phosh\'s search service')
+       description: 'Enable build and installation of deck\'s search service')

@@ -1,11 +1,11 @@
-Test-Command: /usr/libexec/phosh --help
+Test-Command: /usr/libexec/deck --help
 Restrictions:
  superficial,
 Depends:
- phosh,
+ deck,
 
-Test-Command: pkg-config --libs --cflags libphosh-0.45
+Test-Command: pkg-config --libs --cflags libdeck-0.45
 Restrictions:
  superficial,
 Depends:
- libphosh-0.45-dev,
+ libdeck-0.45-dev,

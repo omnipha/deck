@@ -3,4 +3,4 @@
 
 Wants=mobi.phosh.OSK.target
 
-Requires=@app_id@.target
+Requires=deck.target

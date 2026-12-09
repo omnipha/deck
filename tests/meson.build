@@ -13,7 +13,7 @@ subdir('integration')
 
 screenshot_langs = ['ar_AE.UTF-8', 'de_DE.UTF-8', 'ja_JP.UTF-8', 'uk_UA.UTF-8']
 
-phoc = find_program('phoc', required: get_option('phoc_tests'), disabler: true)
+phoc = find_program(get_option('compositor'), 'keel', 'phoc', required: get_option('phoc_tests'), disabler: true)
 run_phoc_tests = phoc.found() and not get_option('phoc_tests').disabled()
 
 test_env_common = environment()
@@ -81,7 +81,7 @@ test_cflags = [
   '-DTEST_BUILD_DIR="@0@"'.format(meson.project_build_root()),
   '-DTEST_DATA_DIR="@0@/data"'.format(meson.current_source_dir()),
   '-DTEST_OUTPUT_DIR="@0@"'.format(meson.current_build_dir()),
-  '-DTEST_PHOC_INI="@0@/data/phoc.ini"'.format(meson.project_source_root()),
+  '-DTEST_PHOC_INI="@0@/data/keel.ini"'.format(meson.project_source_root()),
   '-DTEST_TOOLS="@0@/tools"'.format(meson.project_build_root()),
 ]
 

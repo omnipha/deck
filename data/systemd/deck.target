@@ -1,10 +1,10 @@
 [Unit]
-Description=Phosh
+Description=Deck
 DefaultDependencies=no
 
 Requisite=gnome-session-initialized.target
 PartOf=gnome-session-initialized.target
 Before=gnome-session-initialized.target
 
-Requires=mobi.phosh.Shell.service
-After=mobi.phosh.Shell.service
+Requires=deck.service
+After=deck.service

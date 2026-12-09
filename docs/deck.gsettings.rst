@@ -1,17 +1,17 @@
-.. _phosh.gsettings(5):
+.. _deck.gsettings(5):
 
-===============
-phosh.gsettings
-===============
+==============
+deck.gsettings
+==============
 
------------------------
-GSettings used by phosh
------------------------
+----------------------
+GSettings used by deck
+----------------------
 
 DESCRIPTION
 -----------
 
-Phosh uses gsettings for most of its configuration. You can use the ``gsettings(1)`` command
+Deck uses gsettings (under the ``mobi.phosh.shell`` schema prefix for compatibility) for most of its configuration. You can use the ``gsettings(1)`` command
 to change them or to get details about the option. To get more details about an option use
 `gsettings describe`, e.g.:
 
@@ -24,7 +24,7 @@ These are the currently used gsettings schema and keys:
 GSettings
 ~~~~~~~~~
 
-These gsettings are used by ``phosh``:
+These gsettings are used by ``deck``:
 
 - `mobi.phosh.shell.brightness`
 
@@ -147,4 +147,4 @@ These gsettings are used by ``phosh``:
 See also
 --------
 
-``phosh(1)`` ``phoc.gsettings(5)`` ``gsettings(1)``
+``deck(1)`` ``keel.gsettings(5)`` ``gsettings(1)``

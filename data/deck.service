@@ -1,6 +1,6 @@
 [Unit]
-Description=Phosh, a shell for mobile phones (Development service)
-Documentation=https://gitlab.gnome.org/World/Phosh/phosh
+Description=Deck, a shell for mobile phones (Development service)
+Documentation=https://github.com/omnipha/deck
 
 # replaces the getty
 Conflicts=getty@tty1.service
@@ -32,9 +32,9 @@ ConditionPathExists=/dev/tty0
 [Service]
 Environment=LANG=C.UTF-8
 Environment=XDG_CURRENT_DESKTOP=Phosh:GNOME
-Environment=XDG_SESSION_DESKTOP=phosh
+Environment=XDG_SESSION_DESKTOP=deck
 Environment=XDG_SESSION_TYPE=wayland
-ExecStart=capsh --noamb -- -c "exec /usr/bin/phosh-session"
+ExecStart=capsh --noamb -- -c "exec /usr/bin/deck-session"
 ExecStartPost=+chvt 7
 TimeoutStartSec=30
 User=1000

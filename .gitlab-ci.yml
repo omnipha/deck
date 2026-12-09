@@ -56,9 +56,9 @@ variables:
                     networkmanager-dev ninja pipewire-dev polkit-elogind-dev pulseaudio-dev qrcodegen-dev ttf-dejavu
                     upower-dev vala wayland-dev wayland-protocols
   RUST_BINDINGS_BRANCH: main
-  LIBPHOSH: libphosh-0.45
+  LIBPHOSH: libdeck-0.45
   BUILD_OPTS: -Dcallui-i18n=true -Dphoc_tests=enabled -Dsearchd=true ${COMMON_BUILD_OPTS}
-  SID_PKGS: phoc
+  SID_PKGS: keel
 
 .test_before_script: &test_before_script
   before_script:

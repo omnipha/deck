@@ -1,22 +1,23 @@
-.. _phosh(1):
+.. _deck(1):
 
-=====
-phosh
-=====
+====
+deck
+====
 
----------------------
-Phosh - A phone shell
----------------------
+--------------------
+Deck - A phone shell
+--------------------
 
 SYNOPSIS
 --------
-|   **phosh** [OPTIONS...]
+|   **deck** [OPTIONS...]
 
 
 DESCRIPTION
 -----------
 
-``phosh`` is a Wayland shell for mobile devices using GNOME technologies.
+``deck`` is the Omnipha Wayland shell for mobile devices using GNOME technologies
+(renamed from upstream ``phosh``).
 
 OPTIONS
 -------
@@ -36,7 +37,7 @@ OPTIONS
 CONFIGURATION
 -------------
 
-``phosh`` is configured via ``GSettings``, see ``phosh-config(5)``.
+``deck`` is configured via ``GSettings``, see ``deck.gsettings(5)``.
 
 Plugins
 ^^^^^^^
@@ -52,7 +53,7 @@ e.g.
 DBUS INTERFACE
 --------------
 
-``phosh`` allows to enable and disable certain debug flags at runtime via DBus. To see a list of
+``deck`` allows to enable and disable certain debug flags at runtime via DBus. To see a list of
 available flags use:
 
 ::
@@ -72,7 +73,7 @@ between releases.
 ENVIRONMENT VARIABLES
 ---------------------
 
-``phosh`` honors the following environment variables for debugging purposes:
+``deck`` honors the following environment variables for debugging purposes:
 
 - ``PHOSH_DEBUG``: A comma separated list of flags:
 
@@ -97,4 +98,4 @@ ENVIRONMENT VARIABLES
 See also
 --------
 
-``gsettings(1)`` ``phosh-session(1)`` ``phosh.gsettings(5)``
+``gsettings(1)`` ``deck-session(1)`` ``deck.gsettings(5)``

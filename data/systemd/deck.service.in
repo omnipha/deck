@@ -1,8 +1,8 @@
 # This is a systemd user unit intended to be started with gnome-session.
 
 [Unit]
-Description=Phosh, a shell for mobile phones
-Documentation=https://gitlab.gnome.org/World/Phosh/phosh
+Description=Deck, a shell for mobile phones
+Documentation=https://github.com/omnipha/deck
 
 After=gnome-session-manager.target
 
@@ -21,7 +21,7 @@ RefuseManualStop=on
 
 [Service]
 Type=notify
-ExecStart=@libexecdir@/phosh
+ExecStart=@libexecdir@/deck
 Restart=on-failure
 Slice=session.slice
 OOMScoreAdjust=-1000

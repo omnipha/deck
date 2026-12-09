@@ -5,7 +5,7 @@ ABS_BUILDDIR='@ABS_BUILDDIR@'
 ABS_SRCDIR='@ABS_SRCDIR@'
 
 if [ "${PHOSH_VALGRIND}" = 1 ]; then
-   echo "Running phosh under valgrind"
+   echo "Running deck under valgrind"
    WRAPPER="valgrind -v              \
            --tool=memcheck           \
            --leak-check=full         \
@@ -16,10 +16,10 @@ if [ "${PHOSH_VALGRIND}" = 1 ]; then
            --suppressions=/usr/share/glib-2.0/valgrind/glib.supp \
    "
 elif [ "${PHOSH_GDB}" = 1 ]; then
-    echo "Running phosh under gdb"
+    echo "Running deck under gdb"
     WRAPPER="gdb --args"
 elif [ "${PHOSH_AUTO_GDB}" = 1 ]; then
-    echo "Running phosh under gdb"
+    echo "Running deck under gdb"
     WRAPPER="gdb -batch -ex run -ex bt --args"
 fi
 
@@ -38,4 +38,4 @@ fi
 export XDG_CURRENT_DESKTOP="Phosh:GNOME"
 
 set -x
-exec ${WRAPPER} "${ABS_BUILDDIR}/src/phosh" -U $@
+exec ${WRAPPER} "${ABS_BUILDDIR}/src/deck" -U $@

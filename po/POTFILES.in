@@ -1,7 +1,7 @@
 # Desktop files
 data/mobi.phosh.Shell.desktop.in.in
-data/phosh.session.desktop.in.in
-data/wayland-sessions/phosh.desktop
+data/deck.session.desktop.in.in
+data/wayland-sessions/deck.desktop
 plugins/caffeine-quick-setting/caffeine-quick-setting.desktop.in.in
 plugins/calendar/calendar.desktop.in.in
 plugins/camera-status-icon/camera-status-icon.desktop.in.in

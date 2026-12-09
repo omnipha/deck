@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Deck
+Comment=Deck Mobile Shell
+Comment=This session logs you into Deck
+Exec=deck-session
+Type=Application
+DesktopNames=Phosh;GNOME;

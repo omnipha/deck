@@ -1,5 +1,5 @@
-libphosh-0.45.so.0 libphosh-0.45-0 #MINVER#
-* Build-Depends-Package: libphosh-0.45-dev
+libdeck-0.45.so.0 libdeck-0.45-0 #MINVER#
+* Build-Depends-Package: libdeck-0.45-dev
  LIBPHOSH_0_45_0@LIBPHOSH_0_45_0 0.45~rc1
  gtk_filter_list_model_get_model@LIBPHOSH_0_45_0 0.45~rc1
  gtk_filter_list_model_get_type@LIBPHOSH_0_45_0 0.45~rc1
