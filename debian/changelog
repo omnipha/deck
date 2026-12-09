@@ -1,3 +1,11 @@
+deck (0.59.0-1omnipha2) trixie; urgency=medium
+
+  * Rebuild Debian 13 (trixie) arm64 packages from updated main including
+    fixes #11-#14 (shell symbol exports for tests, ServiceUnknown debug logging,
+    DisplayConfig Luminance property, and external gmobile JSON loading).
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Wed, 09 Dec 2026 12:58:00 +0100
+
 deck (0.59.0-1omnipha1) trixie; urgency=medium
 
   * Adjust Debian 13 (trixie) runtime dependencies (GNOME 48 schemas/daemon,
