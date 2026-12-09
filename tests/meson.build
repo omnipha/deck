@@ -233,7 +233,7 @@ if run_phoc_tests
     'test-shell.c',
     c_args: test_cflags,
     pie: true,
-    link_args: test_link_args,
+    link_args: test_link_args + phosh_export_sym_link_arg,
     dependencies: [phosh_static_lib_dep, testlib_dep],
   )
   test(
@@ -270,7 +270,7 @@ if run_phoc_tests
       manager_sources,
       c_args: manager_cflags,
       pie: true,
-      link_args: test_link_args,
+      link_args: test_link_args + phosh_export_sym_link_arg,
       dependencies: manager_deps,
     )
     test(

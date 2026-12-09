@@ -23,6 +23,7 @@ The name Phosh belongs to the upstream project. This project is not affiliated w
 - **Kept external ABI IDs & upstream metadata** (compatibility with `keel`, `rudder`, `gnome-session`, plugins, D-Bus, and attribution): `app_id = 'mobi.phosh.Shell'` (`mobi.phosh.Shell.desktop`, `mobi.phosh.Shell.Portal`, `mobi.phosh.Shell.Search`, `mobi.phosh.Shell.CalendarServer`), `mobi.phosh.OSK.target`, `XDG_CURRENT_DESKTOP=Phosh:GNOME` (`phosh-portals.conf`), GSettings schema IDs (`mobi.phosh.shell*`, `mobi.phosh.plugins.*`), public C symbol/GIR/header API (`libphosh.h`, `phosh_*`, `Phosh-0.gir`), and copyright/license headers, upstream URLs, and commit SHA.
 - `meson.options`, `data/`: add `-Dunlocked=true|false` option (default `false`) to append `--unlocked` in `mobi.phosh.Shell.desktop` and `deck.service` (`mobi.phosh.Shell.service`).
 - `src/monitor-manager.c`: skip `phosh_monitor_set_color_temp()` in `on_gsd_color_temperature_changed()` when `!phosh_monitor_has_gamma (monitor)` (`omnipha/deck#5`).
+- `tests/meson.build`: link `test-shell` and manager integration tests with `phosh_export_sym_link_arg` so installed quick-setting plugins resolve `phosh_*` symbols.
 - Host `/opt/omnipha` chroot build recipe uses `--prefix=/opt/omnipha --libdir=lib/aarch64-linux-gnu -Dcompositor=/opt/omnipha/bin/keel -Dgtk_doc=false -Dman=false -Dunlocked=true` against `keel`, `rudder`, `wayland` 1.24.0, and `wayland-protocols` 1.50.
 
 - Debian trixie packaging (`debian/control`, `debian/rules`, `debian/deck.install`, `debian/changelog`):
