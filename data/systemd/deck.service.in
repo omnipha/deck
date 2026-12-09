@@ -21,7 +21,7 @@ RefuseManualStop=on
 
 [Service]
 Type=notify
-ExecStart=@libexecdir@/deck
+ExecStart=@libexecdir@/deck@unlocked_arg@
 Restart=on-failure
 Slice=session.slice
 OOMScoreAdjust=-1000

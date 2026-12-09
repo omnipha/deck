@@ -24,6 +24,7 @@ desktop_required_components = gsd_required_components + [
 desktopconf = configuration_data()
 desktopconf.set('bindir', bindir)
 desktopconf.set('libexecdir', libexecdir)
+desktopconf.set('unlocked_arg', get_option('unlocked') ? ' --unlocked' : '')
 desktopconf.set(
   'required_components',
   ';'.join(desktop_required_components) + ';',
