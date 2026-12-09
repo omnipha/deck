@@ -201,7 +201,7 @@ mixer_control_output_update_cb (GvcMixerControl *mixer, guint id, gpointer data)
                            self, 0);
   on_output_stream_port_changed (self->output_stream, NULL, self);
 
-  update_output_vol_bar (self);
+  output_stream_notify_is_muted_cb (self->output_stream, NULL, self);
 }
 
 
@@ -210,6 +210,9 @@ vol_bar_value_changed_cb (PhoshChannelBar *bar, PhoshAudioSettings *self)
 {
   double volume, rounded;
   g_autofree char *name = NULL;
+
+  if (self->setting_volume)
+    return;
 
   if (!self->output_stream)
     self->output_stream = g_object_ref (phosh_audio_manager_get_default_sink (self->audio_manager));
