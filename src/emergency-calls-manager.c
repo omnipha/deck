@@ -148,6 +148,10 @@ on_update_finish (GObject *source_object, GAsyncResult *res, gpointer user_data)
                                                                            res,
                                                                            &err);
   if (success == FALSE) {
+    if (g_error_matches (err, G_DBUS_ERROR, G_DBUS_ERROR_SERVICE_UNKNOWN)) {
+      g_debug ("Emergency calls service unavailable: %s", err->message);
+      goto out;
+    }
     if (phosh_async_error_warn (err, "Failed to get emergency contacts")) {
       /* Return right away on cancel as the manager is already gone */
       return;
