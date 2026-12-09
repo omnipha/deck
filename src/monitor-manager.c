@@ -1256,6 +1256,9 @@ on_gsd_color_temperature_changed (PhoshMonitorManager*self)
     gboolean success;
     PhoshMonitor *monitor = g_ptr_array_index (self->monitors, i);
 
+    if (!phosh_monitor_has_gamma (monitor))
+      continue;
+
     success = phosh_monitor_set_color_temp (monitor, self->night_light_temp);
     if (!success)
       g_warning ("Failed to set gamma for %s", monitor->name);
