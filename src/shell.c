@@ -332,6 +332,9 @@ update_top_bar_transparency (PhoshShell *self)
     return;
   }
 
+  if (!priv->home)
+    return;
+
   state = phosh_home_get_state (PHOSH_HOME (priv->home));
   phosh_top_panel_set_bar_transparent (PHOSH_TOP_PANEL (priv->top_panel),
                                        (state != PHOSH_HOME_STATE_FOLDED));
@@ -379,6 +382,9 @@ on_primary_monitor_configured (PhoshShell *self, PhoshMonitor *monitor)
   g_return_if_fail (PHOSH_IS_MONITOR (monitor));
   priv = phosh_shell_get_instance_private (self);
 
+  if (!priv->top_panel)
+    return;
+
   phosh_shell_get_area (self, NULL, &height);
   phosh_layer_surface_set_size (PHOSH_LAYER_SURFACE (priv->top_panel), -1, height);
 }
@@ -412,12 +418,15 @@ panels_create (PhoshShell *self)
 {
   PhoshShellPrivate *priv = phosh_shell_get_instance_private (self);
   PhoshWayland *wl = phosh_wayland_get_default ();
-  PhoshMonitor *monitor;
+  g_autoptr (PhoshMonitor) monitor = NULL;
   PhoshAppGrid *app_grid;
   guint32 top_layer;
 
-  monitor = phosh_shell_get_primary_monitor (self);
-  g_return_if_fail (monitor);
+  if (!phosh_shell_get_primary_monitor (self))
+    return;
+  monitor = g_object_ref (phosh_shell_get_primary_monitor (self));
+  if (!phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (monitor)))
+    return;
 
   top_layer = priv->locked ? ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY : ZWLR_LAYER_SHELL_V1_LAYER_TOP;
 
@@ -427,35 +436,54 @@ panels_create (PhoshShell *self)
                                           phosh_wayland_get_zphoc_layer_shell_effects_v1 (wl),
                                           monitor,
                                           top_layer));
+  g_signal_connect (priv->top_panel,
+                    "destroy",
+                    G_CALLBACK (gtk_widget_destroyed),
+                    &priv->top_panel);
   gtk_widget_set_visible (GTK_WIDGET (priv->top_panel), TRUE);
+
+  /* Mapping top_panel runs wl_display_roundtrip(); if the output went away
+   * re-entrantly during that roundtrip, panels_dispose() already ran and
+   * monitor->wl_output has been destroyed. */
+  if (phosh_shell_get_primary_monitor (self) != monitor ||
+      !phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (monitor)))
+    return;
 
   /* Home is created after the top-panel so it honors its exclusive zone */
   priv->home = PHOSH_DRAG_SURFACE (phosh_home_new (phosh_wayland_get_zwlr_layer_shell_v1 (wl),
                                                    phosh_wayland_get_zphoc_layer_shell_effects_v1 (wl),
                                                    monitor));
+  g_signal_connect (priv->home,
+                    "destroy",
+                    G_CALLBACK (gtk_widget_destroyed),
+                    &priv->home);
   g_object_bind_property (self, "overview-visible", priv->home, "visible", G_BINDING_SYNC_CREATE);
 
-  g_signal_connect_swapped (priv->top_panel,
-                            "activated",
-                            G_CALLBACK (on_top_panel_activated),
-                            self);
+  if (priv->top_panel) {
+    g_signal_connect_swapped (priv->top_panel,
+                              "activated",
+                              G_CALLBACK (on_top_panel_activated),
+                              self);
 
-  g_signal_connect_swapped (priv->top_panel,
-                            "notify::state",
-                            G_CALLBACK (on_top_panel_state_changed),
-                            self);
+    g_signal_connect_swapped (priv->top_panel,
+                              "notify::state",
+                              G_CALLBACK (on_top_panel_state_changed),
+                              self);
+  }
 
-  g_signal_connect_swapped (priv->home,
-                            "notify::state",
-                            G_CALLBACK (on_home_state_changed),
-                            self);
+  if (priv->home) {
+    g_signal_connect_swapped (priv->home,
+                              "notify::state",
+                              G_CALLBACK (on_home_state_changed),
+                              self);
 
-  app_grid = phosh_overview_get_app_grid (phosh_home_get_overview (PHOSH_HOME (priv->home)));
-  g_object_bind_property (priv->docked_manager,
-                          "enabled",
-                          app_grid,
-                          "filter-adaptive",
-                          G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
+    app_grid = phosh_overview_get_app_grid (phosh_home_get_overview (PHOSH_HOME (priv->home)));
+    g_object_bind_property (priv->docked_manager,
+                            "enabled",
+                            app_grid,
+                            "filter-adaptive",
+                            G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
+  }
 }
 
 
@@ -484,6 +512,7 @@ set_locked (PhoshShell *self, gboolean locked)
   /* Hide settings on screen lock, otherwise the user just sees the settings when
      unblanking the screen which can be confusing */
   if (priv->top_panel)
+    if (priv->top_panel)
     phosh_top_panel_fold (PHOSH_TOP_PANEL (priv->top_panel));
 
   update_top_level_layer (self);
@@ -688,7 +717,7 @@ on_num_toplevels_changed (PhoshShell           *self,
 
   priv = phosh_shell_get_instance_private (self);
   /* all toplevels gone, show the overview */
-  if (!phosh_toplevel_manager_get_num_toplevels (toplevel_manager))
+  if (priv->home && !phosh_toplevel_manager_get_num_toplevels (toplevel_manager))
     phosh_home_set_state (PHOSH_HOME (priv->home), PHOSH_HOME_STATE_UNFOLDED);
 }
 
@@ -702,7 +731,7 @@ on_toplevel_added (PhoshShell *self, PhoshToplevel *unused, PhoshToplevelManager
   g_return_if_fail (PHOSH_IS_TOPLEVEL_MANAGER (toplevel_manager));
 
   priv = phosh_shell_get_instance_private (self);
-  if (phosh_toplevel_manager_get_num_toplevels (toplevel_manager) == 1)
+  if (priv->home && phosh_toplevel_manager_get_num_toplevels (toplevel_manager) == 1)
     phosh_home_set_state (PHOSH_HOME (priv->home), PHOSH_HOME_STATE_FOLDED);
 }
 
@@ -722,7 +751,8 @@ on_new_notification (PhoshShell         *self,
 
   /* Clear existing banner */
   g_clear_pointer (&priv->notification_banner, phosh_cp_widget_destroy);
-  if (phosh_notify_manager_get_show_notification_banner (manager, notification) &&
+  if (priv->top_panel &&
+      phosh_notify_manager_get_show_notification_banner (manager, notification) &&
       phosh_top_panel_get_state (PHOSH_TOP_PANEL (priv->top_panel)) == PHOSH_TOP_PANEL_STATE_FOLDED &&
       !priv->locked) {
     priv->notification_banner = phosh_notification_banner_new (notification);
@@ -754,7 +784,8 @@ on_notification_activated (PhoshShell *self)
 
   priv = phosh_shell_get_instance_private (self);
 
-  phosh_top_panel_fold (PHOSH_TOP_PANEL (priv->top_panel));
+  if (priv->top_panel)
+    phosh_top_panel_fold (PHOSH_TOP_PANEL (priv->top_panel));
 }
 
 
@@ -1067,10 +1098,13 @@ on_monitor_removed (PhoshShell *self, PhoshMonitor *monitor)
   }
 
   if (priv->primary_monitor == monitor) {
+    PhoshWayland *wl = phosh_wayland_get_default ();
+
     g_debug ("Primary monitor %p (%s) removed", monitor, monitor->name);
 
     /* Prefer built in monitor when primary is gone... */
-    if (priv->builtin_monitor) {
+    if (priv->builtin_monitor &&
+        phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (priv->builtin_monitor))) {
       phosh_shell_set_primary_monitor (self, priv->builtin_monitor);
       return;
     }
@@ -1078,7 +1112,8 @@ on_monitor_removed (PhoshShell *self, PhoshMonitor *monitor)
     /* ...just pick the first one available otherwise */
     for (int i = 0; i < phosh_monitor_manager_get_num_monitors (priv->monitor_manager); i++) {
       PhoshMonitor *new_primary = phosh_monitor_manager_get_monitor (priv->monitor_manager, i);
-      if (new_primary != monitor) {
+      if (new_primary != monitor &&
+          phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (new_primary))) {
         phosh_shell_set_primary_monitor (self, new_primary);
         return;
       }
@@ -2665,7 +2700,9 @@ phosh_shell_get_app_launch_context (PhoshShell *self)
   g_return_val_if_fail (PHOSH_IS_SHELL (self), NULL);
   priv = phosh_shell_get_instance_private (self);
 
-  return gdk_display_get_app_launch_context (gtk_widget_get_display (GTK_WIDGET (priv->top_panel)));
+  return gdk_display_get_app_launch_context (priv->top_panel ?
+                                             gtk_widget_get_display (GTK_WIDGET (priv->top_panel)) :
+                                             gdk_display_get_default ());
 }
 
 /**

@@ -215,27 +215,6 @@ const struct zphoc_draggable_layer_surface_v1_listener drag_surface_listener = {
 };
 
 
-static void
-phosh_drag_surface_configured (PhoshLayerSurface *layer_surface)
-{
-  PhoshDragSurface *self = PHOSH_DRAG_SURFACE (layer_surface);
-  PhoshLayerSurfaceClass *parent_class = PHOSH_LAYER_SURFACE_CLASS (phosh_drag_surface_parent_class);
-  PhoshDragSurfacePrivate *priv = phosh_drag_surface_get_instance_private (self);
-  struct zwlr_layer_surface_v1 *wl_layer_surface = phosh_layer_surface_get_layer_surface (layer_surface);
-
-  if (parent_class->configured)
-    parent_class->configured (layer_surface);
-
-  if (priv->drag_surface)
-    return;
-
-  /* Configure drag surface if not done yet */
-  priv->drag_surface = zphoc_layer_shell_effects_v1_get_draggable_layer_surface (priv->layer_shell_effects,
-                                                                                 wl_layer_surface);
-  zphoc_draggable_layer_surface_v1_add_listener (priv->drag_surface, &drag_surface_listener, self);
-}
-
-
 static enum zphoc_draggable_layer_surface_v1_drag_mode
 drag_mode_to_phoc_drag_mode (PhoshDragSurfaceDragMode mode)
 {
@@ -256,18 +235,18 @@ drag_mode_to_phoc_drag_mode (PhoshDragSurfaceDragMode mode)
 
 
 static void
-on_phosh_drag_surface_mapped (PhoshDragSurface *self, gpointer unused)
+apply_drag_surface_state (PhoshDragSurface *self)
 {
   PhoshDragSurfacePrivate *priv = phosh_drag_surface_get_instance_private (self);
   enum zphoc_draggable_layer_surface_v1_drag_mode drag_mode;
 
-  g_return_if_fail (priv->drag_surface);
+  if (!priv->drag_surface)
+    return;
 
-  /* Commit initial state when mapped, we don't update any margins as they depend
-     on surface size */
+  /* Commit initial state when mapped/configured; margins depend on surface size */
   zphoc_draggable_layer_surface_v1_set_threshold (priv->drag_surface,
                                                   wl_fixed_from_double (priv->threshold));
-  drag_mode = drag_mode_to_phoc_drag_mode(priv->drag_mode);
+  drag_mode = drag_mode_to_phoc_drag_mode (priv->drag_mode);
   zphoc_draggable_layer_surface_v1_set_drag_mode (priv->drag_surface,
                                                   drag_mode);
   zphoc_draggable_layer_surface_v1_set_drag_handle (priv->drag_surface,
@@ -275,6 +254,56 @@ on_phosh_drag_surface_mapped (PhoshDragSurface *self, gpointer unused)
   zphoc_draggable_layer_surface_v1_set_exclusive (priv->drag_surface,
                                                   priv->exclusive);
   phosh_layer_surface_wl_surface_commit (PHOSH_LAYER_SURFACE (self));
+}
+
+
+static void
+phosh_drag_surface_configured (PhoshLayerSurface *layer_surface)
+{
+  PhoshDragSurface *self = PHOSH_DRAG_SURFACE (layer_surface);
+  PhoshLayerSurfaceClass *parent_class = PHOSH_LAYER_SURFACE_CLASS (phosh_drag_surface_parent_class);
+  PhoshDragSurfacePrivate *priv = phosh_drag_surface_get_instance_private (self);
+  struct zwlr_layer_surface_v1 *wl_layer_surface = phosh_layer_surface_get_layer_surface (layer_surface);
+
+  if (parent_class->configured)
+    parent_class->configured (layer_surface);
+
+  if (priv->drag_surface || !wl_layer_surface || !priv->layer_shell_effects)
+    return;
+
+  /* Configure drag surface if not done yet */
+  priv->drag_surface = zphoc_layer_shell_effects_v1_get_draggable_layer_surface (priv->layer_shell_effects,
+                                                                                 wl_layer_surface);
+  zphoc_draggable_layer_surface_v1_add_listener (priv->drag_surface, &drag_surface_listener, self);
+
+  if (gtk_widget_get_mapped (GTK_WIDGET (self)))
+    apply_drag_surface_state (self);
+}
+
+
+static void
+on_phosh_drag_surface_mapped (PhoshDragSurface *self, gpointer unused)
+{
+  PhoshDragSurfacePrivate *priv = phosh_drag_surface_get_instance_private (self);
+
+  /* If configure has not arrived yet or the surface was closed during map(),
+   * phosh_drag_surface_configured() will push initial state once configured. */
+  if (!priv->drag_surface)
+    return;
+
+  apply_drag_surface_state (self);
+}
+
+
+static void
+phosh_drag_surface_unmap (GtkWidget *widget)
+{
+  PhoshDragSurface *self = PHOSH_DRAG_SURFACE (widget);
+  PhoshDragSurfacePrivate *priv = phosh_drag_surface_get_instance_private (self);
+
+  g_clear_pointer (&priv->drag_surface, zphoc_draggable_layer_surface_v1_destroy);
+
+  GTK_WIDGET_CLASS (phosh_drag_surface_parent_class)->unmap (widget);
 }
 
 
@@ -306,12 +335,15 @@ static void
 phosh_drag_surface_class_init (PhoshDragSurfaceClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
+  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
   PhoshLayerSurfaceClass *layer_surface_class = PHOSH_LAYER_SURFACE_CLASS (klass);
 
   object_class->get_property = phosh_drag_surface_get_property;
   object_class->set_property = phosh_drag_surface_set_property;
   object_class->constructed = phosh_drag_surface_constructed;
   object_class->dispose = phosh_drag_surface_dispose;
+
+  widget_class->unmap = phosh_drag_surface_unmap;
 
   layer_surface_class->configured = phosh_drag_surface_configured;
 

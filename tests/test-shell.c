@@ -14,6 +14,7 @@
 #include "phosh-wayland.h"
 #include "wall-clock.h"
 
+#include <gdk/gdkwayland.h>
 #include <glib.h>
 #include <glib/gstdio.h>
 #include <handy.h>
@@ -267,6 +268,405 @@ test_shell_external_display_panel (PhoshTestCompositorFixture *fixture, gconstpo
 }
 
 
+typedef struct _OutputHead {
+  struct zwlr_output_head_v1 *wlr_head;
+  struct zwlr_output_mode_v1 *preferred_mode;
+  struct zwlr_output_mode_v1 *current_mode;
+  gboolean                    enabled;
+  GPtrArray                  *modes;
+} OutputHead;
+
+typedef struct _OutputController {
+  struct wl_display           *display;
+  struct wl_registry          *registry;
+  struct zwlr_output_manager_v1 *manager;
+  GPtrArray                   *heads;
+  uint32_t                     serial;
+  gboolean                     done;
+  gboolean                     config_done;
+  gboolean                     config_ok;
+} OutputController;
+
+
+static void
+output_mode_handle_size (void *data, struct zwlr_output_mode_v1 *mode, int32_t w, int32_t h)
+{
+}
+
+
+static void
+output_mode_handle_refresh (void *data, struct zwlr_output_mode_v1 *mode, int32_t refresh)
+{
+}
+
+
+static void
+output_mode_handle_preferred (void *data, struct zwlr_output_mode_v1 *mode)
+{
+  OutputHead *head = data;
+
+  head->preferred_mode = mode;
+}
+
+
+static void
+output_mode_handle_finished (void *data, struct zwlr_output_mode_v1 *mode)
+{
+  OutputHead *head = data;
+
+  if (head->preferred_mode == mode)
+    head->preferred_mode = NULL;
+  if (head->current_mode == mode)
+    head->current_mode = NULL;
+  g_ptr_array_remove (head->modes, mode);
+  zwlr_output_mode_v1_destroy (mode);
+}
+
+
+static const struct zwlr_output_mode_v1_listener output_mode_listener = {
+  .size = output_mode_handle_size,
+  .refresh = output_mode_handle_refresh,
+  .preferred = output_mode_handle_preferred,
+  .finished = output_mode_handle_finished,
+};
+
+
+static void
+output_head_free (gpointer data)
+{
+  OutputHead *head = data;
+
+  g_clear_pointer (&head->modes, g_ptr_array_unref);
+  g_clear_pointer (&head->wlr_head, zwlr_output_head_v1_destroy);
+  g_free (head);
+}
+
+
+static void
+output_head_handle_name (void *data, struct zwlr_output_head_v1 *h, const char *name)
+{
+}
+
+
+static void
+output_head_handle_description (void *data, struct zwlr_output_head_v1 *h, const char *desc)
+{
+}
+
+
+static void
+output_head_handle_physical_size (void *data, struct zwlr_output_head_v1 *h, int32_t w, int32_t h_mm)
+{
+}
+
+
+static void
+output_head_handle_mode (void *data, struct zwlr_output_head_v1 *h, struct zwlr_output_mode_v1 *mode)
+{
+  OutputHead *head = data;
+
+  g_ptr_array_add (head->modes, mode);
+  zwlr_output_mode_v1_add_listener (mode, &output_mode_listener, head);
+}
+
+
+static void
+output_head_handle_enabled (void *data, struct zwlr_output_head_v1 *h, int32_t enabled)
+{
+  OutputHead *head = data;
+
+  head->enabled = !!enabled;
+}
+
+
+static void
+output_head_handle_current_mode (void *data, struct zwlr_output_head_v1 *h, struct zwlr_output_mode_v1 *mode)
+{
+  OutputHead *head = data;
+
+  head->current_mode = mode;
+}
+
+
+static void
+output_head_handle_position (void *data, struct zwlr_output_head_v1 *h, int32_t x, int32_t y)
+{
+}
+
+
+static void
+output_head_handle_transform (void *data, struct zwlr_output_head_v1 *h, int32_t transform)
+{
+}
+
+
+static void
+output_head_handle_scale (void *data, struct zwlr_output_head_v1 *h, wl_fixed_t scale)
+{
+}
+
+
+static void
+output_head_handle_make (void *data, struct zwlr_output_head_v1 *h, const char *make)
+{
+}
+
+
+static void
+output_head_handle_model (void *data, struct zwlr_output_head_v1 *h, const char *model)
+{
+}
+
+
+static void
+output_head_handle_serial_number (void *data, struct zwlr_output_head_v1 *h, const char *serial)
+{
+}
+
+
+static void
+output_head_handle_finished (void *data, struct zwlr_output_head_v1 *h)
+{
+  /* Destroyed via output_head_free on controller cleanup */
+}
+
+
+static const struct zwlr_output_head_v1_listener output_head_listener = {
+  .name = output_head_handle_name,
+  .description = output_head_handle_description,
+  .physical_size = output_head_handle_physical_size,
+  .mode = output_head_handle_mode,
+  .enabled = output_head_handle_enabled,
+  .current_mode = output_head_handle_current_mode,
+  .position = output_head_handle_position,
+  .transform = output_head_handle_transform,
+  .scale = output_head_handle_scale,
+  .make = output_head_handle_make,
+  .model = output_head_handle_model,
+  .serial_number = output_head_handle_serial_number,
+  .finished = output_head_handle_finished,
+};
+
+
+static void
+output_manager_handle_head (void                        *data,
+                            struct zwlr_output_manager_v1 *manager,
+                            struct zwlr_output_head_v1    *wlr_head)
+{
+  OutputController *ctl = data;
+  OutputHead *head = g_new0 (OutputHead, 1);
+
+  head->wlr_head = wlr_head;
+  head->modes = g_ptr_array_new_with_free_func ((GDestroyNotify)zwlr_output_mode_v1_destroy);
+  g_ptr_array_add (ctl->heads, head);
+  zwlr_output_head_v1_add_listener (wlr_head, &output_head_listener, head);
+}
+
+
+static void
+output_manager_handle_done (void                        *data,
+                            struct zwlr_output_manager_v1 *manager,
+                            uint32_t                       serial)
+{
+  OutputController *ctl = data;
+
+  ctl->serial = serial;
+  ctl->done = TRUE;
+}
+
+
+static void
+output_manager_handle_finished (void *data, struct zwlr_output_manager_v1 *manager)
+{
+}
+
+
+static const struct zwlr_output_manager_v1_listener output_manager_listener = {
+  .head = output_manager_handle_head,
+  .done = output_manager_handle_done,
+  .finished = output_manager_handle_finished,
+};
+
+
+static void
+output_config_handle_succeeded (void *data, struct zwlr_output_configuration_v1 *config)
+{
+  OutputController *ctl = data;
+
+  ctl->config_done = TRUE;
+  ctl->config_ok = TRUE;
+  zwlr_output_configuration_v1_destroy (config);
+}
+
+
+static void
+output_config_handle_failed (void *data, struct zwlr_output_configuration_v1 *config)
+{
+  OutputController *ctl = data;
+
+  ctl->config_done = TRUE;
+  ctl->config_ok = FALSE;
+  zwlr_output_configuration_v1_destroy (config);
+}
+
+
+static void
+output_config_handle_cancelled (void *data, struct zwlr_output_configuration_v1 *config)
+{
+  OutputController *ctl = data;
+
+  ctl->config_done = TRUE;
+  ctl->config_ok = FALSE;
+  zwlr_output_configuration_v1_destroy (config);
+}
+
+
+static const struct zwlr_output_configuration_v1_listener output_config_listener = {
+  .succeeded = output_config_handle_succeeded,
+  .failed = output_config_handle_failed,
+  .cancelled = output_config_handle_cancelled,
+};
+
+
+static void
+registry_handle_global (void               *data,
+                        struct wl_registry *registry,
+                        uint32_t            name,
+                        const char         *interface,
+                        uint32_t            version)
+{
+  OutputController *ctl = data;
+
+  if (g_strcmp0 (interface, zwlr_output_manager_v1_interface.name) == 0) {
+    ctl->manager = wl_registry_bind (registry,
+                                     name,
+                                     &zwlr_output_manager_v1_interface,
+                                     MIN (version, 2));
+    zwlr_output_manager_v1_add_listener (ctl->manager, &output_manager_listener, ctl);
+  }
+}
+
+
+static void
+registry_handle_global_remove (void *data, struct wl_registry *registry, uint32_t name)
+{
+}
+
+
+static const struct wl_registry_listener test_registry_listener = {
+  .global = registry_handle_global,
+  .global_remove = registry_handle_global_remove,
+};
+
+
+static void
+drain_main_loop_ms (guint ms)
+{
+  gint64 deadline = g_get_monotonic_time () + (gint64)ms * 1000;
+
+  while (g_get_monotonic_time () < deadline) {
+    while (g_main_context_pending (NULL))
+      g_main_context_iteration (NULL, FALSE);
+    g_usleep (5000);
+  }
+  while (g_main_context_pending (NULL))
+    g_main_context_iteration (NULL, FALSE);
+}
+
+
+static void
+apply_all_heads_enabled (OutputController *ctl, gboolean enabled)
+{
+  struct zwlr_output_configuration_v1 *config;
+
+  ctl->config_done = FALSE;
+  ctl->config_ok = FALSE;
+  config = zwlr_output_manager_v1_create_configuration (ctl->manager, ctl->serial);
+  zwlr_output_configuration_v1_add_listener (config, &output_config_listener, ctl);
+
+  for (guint i = 0; i < ctl->heads->len; i++) {
+    OutputHead *head = g_ptr_array_index (ctl->heads, i);
+
+    if (enabled) {
+      struct zwlr_output_configuration_head_v1 *ch;
+      struct zwlr_output_mode_v1 *mode = head->preferred_mode;
+
+      if (!mode && head->modes->len > 0)
+        mode = g_ptr_array_index (head->modes, 0);
+      g_assert_nonnull (mode);
+      ch = zwlr_output_configuration_v1_enable_head (config, head->wlr_head);
+      zwlr_output_configuration_head_v1_set_mode (ch, mode);
+    } else {
+      zwlr_output_configuration_v1_disable_head (config, head->wlr_head);
+    }
+  }
+
+  zwlr_output_configuration_v1_apply (config);
+  wl_display_roundtrip (ctl->display);
+  for (int i = 0; i < 40 && !ctl->config_done; i++)
+    drain_main_loop_ms (25);
+  g_assert_true (ctl->config_done);
+  g_assert_true (ctl->config_ok);
+  drain_main_loop_ms (100);
+}
+
+
+static void
+test_shell_dualhead_toggle_all_outputs (PhoshTestCompositorFixture *fixture, gconstpointer unused)
+{
+  PhoshShell *shell;
+  PhoshMonitorManager *mm;
+  OutputController ctl = { 0 };
+  GLogLevelFlags flags;
+  gboolean success = FALSE;
+
+  shell = phosh_test_get_shell (&flags);
+  phosh_shell_set_default (shell);
+
+  mm = phosh_shell_get_monitor_manager (shell);
+  g_assert_cmpint (phosh_monitor_manager_get_num_monitors (mm), ==, 2);
+
+  g_idle_add (on_idle, &success);
+  gtk_main ();
+  g_assert_true (success);
+
+  /* Any critical from here on (re-entrant layer_surface_closed, drag_surface,
+   * dangling panel/shield UAF) must fail the test cleanly. Keep warnings non-fatal
+   * while panels recreate across monitor toggles since chroot lacks optional
+   * icon/background assets. */
+  g_log_set_always_fatal (flags & ~G_LOG_LEVEL_WARNING);
+
+  ctl.heads = g_ptr_array_new_with_free_func (output_head_free);
+  ctl.display = wl_display_connect (NULL);
+  g_assert_nonnull (ctl.display);
+  ctl.registry = wl_display_get_registry (ctl.display);
+  wl_registry_add_listener (ctl.registry, &test_registry_listener, &ctl);
+  wl_display_roundtrip (ctl.display);
+  g_assert_nonnull (ctl.manager);
+  wl_display_roundtrip (ctl.display);
+  g_assert_true (ctl.done);
+  g_assert_cmpuint (ctl.heads->len, ==, 2);
+
+  for (int cycle = 0; cycle < 2; cycle++) {
+    apply_all_heads_enabled (&ctl, FALSE);
+    g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, 0);
+
+    apply_all_heads_enabled (&ctl, TRUE);
+    g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, 2);
+  }
+
+  g_log_set_always_fatal (flags);
+
+  g_clear_pointer (&ctl.heads, g_ptr_array_unref);
+  g_clear_pointer (&ctl.manager, zwlr_output_manager_v1_destroy);
+  g_clear_pointer (&ctl.registry, wl_registry_destroy);
+  g_clear_pointer (&ctl.display, wl_display_disconnect);
+
+  g_assert_finalize_object (shell);
+  phosh_test_drain_events ();
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -279,6 +679,8 @@ main (int argc, char *argv[])
               compositor_setup, test_shell_new, compositor_teardown);
   g_test_add ("/phosh/shell/dualhead", PhoshTestCompositorFixture, NULL,
               compositor_setup_dualhead, test_shell_new_two_outputs, compositor_teardown);
+  g_test_add ("/phosh/shell/dualhead-toggle-all-outputs", PhoshTestCompositorFixture, NULL,
+              compositor_setup_dualhead, test_shell_dualhead_toggle_all_outputs, compositor_teardown);
   g_test_add ("/phosh/shell/external-display-panel", PhoshTestCompositorFixture, NULL,
               compositor_setup, test_shell_external_display_panel, compositor_teardown);
 

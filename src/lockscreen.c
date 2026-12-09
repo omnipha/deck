@@ -219,8 +219,9 @@ phosh_lockscreen_map (GtkWidget *widget)
 
   GTK_WIDGET_CLASS (phosh_lockscreen_parent_class)->map (widget);
 
-  phosh_layer_surface_set_stacked_below (PHOSH_LAYER_SURFACE (priv->background),
-                                         PHOSH_LAYER_SURFACE (self));
+  if (priv->background && phosh_layer_surface_get_layer_surface (PHOSH_LAYER_SURFACE (self)))
+    phosh_layer_surface_set_stacked_below (PHOSH_LAYER_SURFACE (priv->background),
+                                           PHOSH_LAYER_SURFACE (self));
 }
 
 
@@ -882,6 +883,10 @@ phosh_lockscreen_add_background (PhoshLockscreen *self)
   wl_output = phosh_layer_surface_get_wl_output (PHOSH_LAYER_SURFACE (self));
   priv->background = phosh_lockscreen_bg_new (phosh_wayland_get_zwlr_layer_shell_v1 (wl),
                                               wl_output);
+  g_signal_connect (priv->background,
+                    "destroy",
+                    G_CALLBACK (gtk_widget_destroyed),
+                    &priv->background);
   g_object_bind_property (self, "visible", priv->background, "visible", G_BINDING_SYNC_CREATE);
 }
 
@@ -1476,5 +1481,6 @@ phosh_lockscreen_set_bg_image (PhoshLockscreen *self, PhoshBackgroundImage *imag
   g_return_if_fail (PHOSH_IS_LOCKSCREEN (self));
   g_return_if_fail (image == NULL || PHOSH_IS_BACKGROUND_IMAGE (image));
 
-  phosh_lockscreen_bg_set_image (priv->background, image);
+  if (priv->background)
+    phosh_lockscreen_bg_set_image (priv->background, image);
 }
