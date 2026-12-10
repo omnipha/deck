@@ -1,3 +1,13 @@
+deck (0.59.0-1omnipha8) trixie; urgency=medium
+
+  * Wake powered-off outputs and re-enable disabled zwlr_output_manager_v1
+    heads on KEY_POWER press independent of idle presence active state
+    (omnipha/deck#30), preserving long-press semantics while awake.
+  * Add test-screen-saver-manager integration test covering wake from
+    wlr-output-power OFF, wlr-randr --off, and awake long-press.
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Thu, 10 Dec 2026 11:46:00 +0000
+
 deck (0.59.0-1omnipha6) trixie; urgency=medium
 
   * Rebuild Debian 13 (trixie) arm64 packages from updated main (c47dfd0)

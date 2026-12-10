@@ -9,6 +9,7 @@
 #define G_LOG_DOMAIN "phosh-screen-saver-manager"
 
 #include "screen-saver-manager.h"
+#include "monitor-manager-priv.h"
 #include "session-presence.h"
 #include "shell-priv.h"
 #include "idle-manager.h"
@@ -82,6 +83,7 @@ typedef struct _PhoshScreenSaverManager
 
   /* Power button */
   guint    long_press_id;
+  gboolean power_btn_woke;
 
   GSettings *settings;
   gboolean lock_enabled;
@@ -190,15 +192,48 @@ on_long_press (gpointer data)
 }
 
 
+static void phosh_screen_saver_manager_wakeup_screen (PhoshScreenSaverManager *self);
+
+
+static gboolean
+outputs_powered_off (PhoshScreenSaverManager *self)
+{
+  PhoshShell *shell = phosh_shell_get_default ();
+  PhoshMonitorManager *mm = phosh_shell_get_monitor_manager (shell);
+
+  return self->active ||
+         (mm && phosh_monitor_manager_has_powered_off_outputs (mm));
+}
+
+
 static void
 on_power_button_pressed (GSimpleAction *action, GVariant *param, gpointer data)
 {
   PhoshScreenSaverManager *self = PHOSH_SCREEN_SAVER_MANAGER (data);
-  static gboolean state_on_press;
+  PhoshShell *shell = phosh_shell_get_default ();
+  PhoshMonitorManager *mm = phosh_shell_get_monitor_manager (shell);
   gboolean press = g_variant_get_boolean (param);
+  gboolean off = outputs_powered_off (self);
 
-  /* We only detect long press when screen is active */
-  if (press && self->active == FALSE) {
+  if (press) {
+    /* Wake outputs directly whenever any output is off or screensaver is active,
+       even if idle presence stayed active and kept self->active == FALSE. */
+    if (off) {
+      g_clear_handle_id (&self->long_press_id, g_source_remove);
+      self->power_btn_woke = TRUE;
+
+      g_debug ("Power button pressed while output off, waking outputs");
+      if (mm)
+        phosh_monitor_manager_wake_outputs (mm);
+      phosh_screen_saver_manager_wakeup_screen (self);
+      if (self->active)
+        screen_saver_set_active (self, FALSE, FALSE);
+      unarm_lock_delay_timer (self, "power button wake");
+      return;
+    }
+
+    /* We only detect long press when screen is active */
+    self->power_btn_woke = FALSE;
     if (self->long_press_id) {
       g_warning ("Long press timer already active");
       g_clear_handle_id (&self->long_press_id, g_source_remove);
@@ -207,20 +242,17 @@ on_power_button_pressed (GSimpleAction *action, GVariant *param, gpointer data)
                                                  on_long_press,
                                                  self);
     g_source_set_name_by_id (self->long_press_id, "[PhoshScreensaverManager] long press");
-  }
-
-  /* Press already unblanks since presence status changes due to key press so nothing to do here */
-  if (press) {
-    state_on_press = self->active;
     return;
   }
 
-  /* If state changed during press, we're done (unblank) */
-  if (self->active != state_on_press)
+  /* Ignore key release if this press woke an off output */
+  if (self->power_btn_woke) {
+    self->power_btn_woke = FALSE;
     return;
+  }
 
   /* screen already blanked, no need to do anything on key release */
-  if (self->active)
+  if (off)
     return;
 
   /* The long press triggered so don't change screen saver state */
@@ -455,12 +487,17 @@ static void
 phosh_screen_saver_manager_wakeup_screen (PhoshScreenSaverManager *self)
 {
   GDBusInterfaceSkeleton *skeleton;
+  GDBusConnection *connection;
 
   g_return_if_fail (PHOSH_IS_SCREEN_SAVER_MANAGER (self));
 
   skeleton = G_DBUS_INTERFACE_SKELETON (self);
+  connection = g_dbus_interface_skeleton_get_connection (skeleton);
+  if (!connection)
+    return;
+
   g_debug ("Signaling WakeUpScreen");
-  g_dbus_connection_emit_signal (g_dbus_interface_skeleton_get_connection (skeleton),
+  g_dbus_connection_emit_signal (connection,
                                  NULL,
                                  g_dbus_interface_skeleton_get_object_path (skeleton),
                                  SCREEN_SAVER_DBUS_NAME,

@@ -12,6 +12,7 @@
 #define G_LOG_DOMAIN "phosh-monitor-manager"
 
 #include "monitor-manager.h"
+#include "monitor-manager-priv.h"
 #include "monitor/head-priv.h"
 #include "monitor/monitor.h"
 
@@ -1665,7 +1666,12 @@ phosh_monitor_manager_apply_monitor_config (PhoshMonitorManager *self)
     if (head->pending.mode) {
       wlr_mode = head->pending.mode->wlr_mode;
     } else {
-      wlr_mode = phosh_head_get_preferred_mode (head)->wlr_mode;
+      PhoshHeadMode *preferred = phosh_head_get_preferred_mode (head);
+
+      if (!preferred && head->modes->len > 0)
+        preferred = g_ptr_array_index (head->modes, 0);
+      g_return_if_fail (preferred != NULL);
+      wlr_mode = preferred->wlr_mode;
     }
 
     zwlr_output_configuration_head_v1_set_mode (config_head, wlr_mode);
@@ -1714,8 +1720,94 @@ phosh_monitor_manager_set_power_save_mode (PhoshMonitorManager       *self,
   for (int i = 0; i < self->monitors->len; i++) {
     PhoshMonitor *monitor = g_ptr_array_index (self->monitors, i);
 
+    if (!phosh_monitor_is_configured (monitor) || !monitor->wlr_output_power)
+      continue;
+
     phosh_monitor_set_power_save_mode (monitor, mode);
   }
+}
+
+/**
+ * phosh_monitor_manager_has_powered_off_outputs:
+ * @self: a #PhoshMonitorManager
+ *
+ * Returns %TRUE if any configured monitor is currently in power-save OFF mode
+ * or if no enabled monitors remain while known output heads exist disabled.
+ */
+gboolean
+phosh_monitor_manager_has_powered_off_outputs (PhoshMonitorManager *self)
+{
+  g_return_val_if_fail (PHOSH_IS_MONITOR_MANAGER (self), FALSE);
+
+  for (guint i = 0; i < self->monitors->len; i++) {
+    PhoshMonitor *monitor = g_ptr_array_index (self->monitors, i);
+
+    if (phosh_monitor_get_power_save_mode (monitor) != PHOSH_MONITOR_POWER_SAVE_MODE_ON)
+      return TRUE;
+  }
+
+  if (self->monitors->len == 0) {
+    for (guint i = 0; i < self->heads->len; i++) {
+      PhoshHead *head = g_ptr_array_index (self->heads, i);
+
+      if (!phosh_head_get_enabled (head))
+        return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
+/**
+ * phosh_monitor_manager_wake_outputs:
+ * @self: a #PhoshMonitorManager
+ *
+ * Wakes outputs from either wlr-output-power OFF mode or disabled head state
+ * (e.g. wlr-randr --off when zero enabled monitors remain).
+ */
+void
+phosh_monitor_manager_wake_outputs (PhoshMonitorManager *self)
+{
+  PhoshWayland *wl = phosh_wayland_get_default ();
+  gboolean changed = FALSE;
+
+  g_return_if_fail (PHOSH_IS_MONITOR_MANAGER (self));
+
+  phosh_monitor_manager_set_power_save_mode (self, PHOSH_MONITOR_POWER_SAVE_MODE_ON);
+
+  if (self->monitors->len > 0 || !phosh_wayland_get_zwlr_output_manager_v1 (wl))
+    return;
+
+  phosh_wayland_roundtrip (wl);
+  if (self->monitors->len > 0)
+    return;
+
+  for (guint i = 0; i < self->heads->len; i++) {
+    PhoshHead *head = g_ptr_array_index (self->heads, i);
+
+    phosh_head_clear_pending (head);
+    if (phosh_head_get_enabled (head))
+      continue;
+
+    if (!head->pending.mode) {
+      head->pending.mode = phosh_head_get_preferred_mode (head);
+      if (!head->pending.mode && head->modes->len > 0)
+        head->pending.mode = g_ptr_array_index (head->modes, 0);
+    }
+    if (!head->pending.mode) {
+      g_warning ("Cannot re-enable head %s without any mode",
+                 head->name ? head->name : "(unnamed)");
+      continue;
+    }
+    if (head->pending.scale <= 0.0)
+      head->pending.scale = 1.0;
+
+    phosh_head_set_pending_enabled (head, TRUE);
+    changed = TRUE;
+  }
+
+  if (changed)
+    phosh_monitor_manager_apply_monitor_config (self);
 }
 
 /**

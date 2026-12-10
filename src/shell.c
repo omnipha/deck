@@ -2057,8 +2057,28 @@ phosh_shell_get_screen_saver_manager (PhoshShell *self)
   g_return_val_if_fail (PHOSH_IS_SHELL (self), NULL);
   priv = phosh_shell_get_instance_private (self);
 
-  g_return_val_if_fail (PHOSH_IS_SCREEN_SAVER_MANAGER (self), NULL);
+  g_return_val_if_fail (PHOSH_IS_SCREEN_SAVER_MANAGER (priv->screen_saver_manager), NULL);
   return priv->screen_saver_manager;
+}
+
+/**
+ * phosh_shell_get_keyboard_events:
+ * @self: The shell singleton
+ *
+ * Get the global keyboard events action group
+ *
+ * Returns: (transfer none): The keyboard events object
+ */
+PhoshKeyboardEvents *
+phosh_shell_get_keyboard_events (PhoshShell *self)
+{
+  PhoshShellPrivate *priv;
+
+  g_return_val_if_fail (PHOSH_IS_SHELL (self), NULL);
+  priv = phosh_shell_get_instance_private (self);
+
+  g_return_val_if_fail (PHOSH_IS_KEYBOARD_EVENTS (priv->keyboard_events), NULL);
+  return priv->keyboard_events;
 }
 
 /**

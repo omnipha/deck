@@ -168,6 +168,7 @@ tests_manager = [
   ['lockscreen', true],
   ['monitor-manager', true],
   ['notify-manager', true],
+  ['screen-saver-manager', true],
   ['screenshot-manager', true],
 ]
 
