@@ -80,6 +80,7 @@ output_handle_done (void             *data,
                     struct wl_output *wl_output)
 {
   PhoshMonitor *self = PHOSH_MONITOR (data);
+  g_autoptr (PhoshMonitor) hold = g_object_ref (self);
   g_autoptr (GError) err = NULL;
 
   if (phosh_monitor_is_configured (self))
@@ -92,6 +93,9 @@ output_handle_done (void             *data,
     if (!self->backlight)
       g_debug ("Failed to get backlight for %s: %s", self->name, err->message);
   }
+
+  if (!phosh_wayland_has_wl_output (phosh_wayland_get_default (), self->wl_output))
+    return;
 
   g_signal_emit (self, signals[SIGNAL_CONFIGURED], 0);
 }
@@ -350,16 +354,25 @@ phosh_monitor_get_property (GObject *object,
 }
 
 
-static void
-phosh_monitor_dispose (GObject *object)
+void
+phosh_monitor_release_wayland (PhoshMonitor *self)
 {
-  PhoshMonitor *self = PHOSH_MONITOR (object);
+  g_return_if_fail (PHOSH_IS_MONITOR (self));
 
   g_clear_pointer (&self->xdg_output, zxdg_output_v1_destroy);
   g_clear_pointer (&self->wlr_output_power, zwlr_output_power_v1_destroy);
   g_clear_pointer (&self->gamma_control, zwlr_gamma_control_v1_destroy);
 
   g_clear_object (&self->backlight);
+}
+
+
+static void
+phosh_monitor_dispose (GObject *object)
+{
+  PhoshMonitor *self = PHOSH_MONITOR (object);
+
+  phosh_monitor_release_wayland (self);
 
   G_OBJECT_CLASS (phosh_monitor_parent_class)->dispose (object);
 }

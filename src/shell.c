@@ -418,6 +418,7 @@ panels_create (PhoshShell *self)
 {
   PhoshShellPrivate *priv = phosh_shell_get_instance_private (self);
   PhoshWayland *wl = phosh_wayland_get_default ();
+  GdkDisplay *display = gdk_display_get_default ();
   g_autoptr (PhoshMonitor) monitor = NULL;
   PhoshAppGrid *app_grid;
   guint32 top_layer;
@@ -427,6 +428,13 @@ panels_create (PhoshShell *self)
   monitor = g_object_ref (phosh_shell_get_primary_monitor (self));
   if (!phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (monitor)))
     return;
+  if (display && gdk_display_get_n_monitors (display) == 0) {
+    gdk_display_sync (display);
+    if (phosh_shell_get_primary_monitor (self) != monitor ||
+        !phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (monitor)) ||
+        gdk_display_get_n_monitors (display) == 0)
+      return;
+  }
 
   top_layer = priv->locked ? ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY : ZWLR_LAYER_SHELL_V1_LAYER_TOP;
 
@@ -458,6 +466,10 @@ panels_create (PhoshShell *self)
                     G_CALLBACK (gtk_widget_destroyed),
                     &priv->home);
   g_object_bind_property (self, "overview-visible", priv->home, "visible", G_BINDING_SYNC_CREATE);
+
+  if (phosh_shell_get_primary_monitor (self) != monitor ||
+      !phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (monitor)))
+    return;
 
   if (priv->top_panel) {
     g_signal_connect_swapped (priv->top_panel,
@@ -1649,6 +1661,10 @@ phosh_shell_set_primary_monitor (PhoshShell *self, PhoshMonitor *monitor)
   panels_dispose (self);
   if (monitor)
     panels_create (self);
+
+  /* panels_create() may re-entrantly change primary_monitor during roundtrip. */
+  if (priv->primary_monitor != monitor)
+    return;
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PRIMARY_MONITOR]);
 

@@ -318,9 +318,15 @@ static void
 on_monitor_configured (PhoshBackgroundManager *self, PhoshMonitor *monitor)
 {
   PhoshBackground *background;
+  GdkDisplay *display = gdk_display_get_default ();
+  PhoshWayland *wl = phosh_wayland_get_default ();
   float scale;
 
   g_return_if_fail (PHOSH_IS_MONITOR (monitor));
+
+  if (!phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (monitor)) ||
+      (display && GDK_IS_WAYLAND_DISPLAY (display) && gdk_display_get_n_monitors (display) == 0))
+    return;
 
   scale = phosh_monitor_get_fractional_scale (monitor);
   g_debug ("Monitor %p (%s) configured, scale %f", monitor, monitor->name, scale);
@@ -344,6 +350,10 @@ on_monitor_added (PhoshBackgroundManager *self,
 {
   g_return_if_fail (PHOSH_IS_BACKGROUND_MANAGER (self));
   g_return_if_fail (PHOSH_IS_MONITOR (monitor));
+
+  if (!phosh_wayland_has_wl_output (phosh_wayland_get_default (),
+                                    phosh_monitor_get_wl_output (monitor)))
+    return;
 
   g_debug ("Monitor %p added", monitor);
 
