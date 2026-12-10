@@ -19,6 +19,7 @@
 #include "feedback-manager.h"
 #include "gtk-mount-manager.h"
 #include "hks-manager.h"
+#include "keyboard-events.h"
 #include "layout-manager.h"
 #include "location-manager.h"
 #include "plugin-shell.h"
@@ -79,6 +80,7 @@ PhoshModeManager       *phosh_shell_get_mode_manager       (PhoshShell *self);
 PhoshSplashManager *    phosh_shell_get_splash_manager     (PhoshShell *self);
 PhoshStyleManager      *phosh_shell_get_style_manager      (PhoshShell *self);
 PhoshToplevelManager   *phosh_shell_get_toplevel_manager   (PhoshShell *self);
+PhoshKeyboardEvents    *phosh_shell_get_keyboard_events    (PhoshShell *self);
 PhoshScreenSaverManager *phosh_shell_get_screen_saver_manager (PhoshShell *self);
 /* Created on the fly */
 PhoshBtManager         *phosh_shell_get_bt_manager         (PhoshShell *self);
@@ -128,5 +130,8 @@ PhoshShellNotification *phosh_shell_create_notification_for_app (PhoshShell *sel
 void                  phosh_shell_show_notification (PhoshShell             *self,
                                                      PhoshShellNotification *noti,
                                                      int                     timeout);
+
+gboolean             phosh_monitor_manager_has_outputs_off (PhoshMonitorManager *self);
+gboolean             phosh_monitor_manager_wake_outputs    (PhoshMonitorManager *self);
 
 G_END_DECLS

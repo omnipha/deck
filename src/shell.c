@@ -2042,6 +2042,26 @@ phosh_shell_get_toplevel_manager (PhoshShell *self)
 }
 
 /**
+ * phosh_shell_get_keyboard_events:
+ * @self: The shell singleton
+ *
+ * Get the global keyboard events handler
+ *
+ * Returns: (transfer none): The keyboard events object
+ */
+PhoshKeyboardEvents *
+phosh_shell_get_keyboard_events (PhoshShell *self)
+{
+  PhoshShellPrivate *priv;
+
+  g_return_val_if_fail (PHOSH_IS_SHELL (self), NULL);
+  priv = phosh_shell_get_instance_private (self);
+
+  g_return_val_if_fail (PHOSH_IS_KEYBOARD_EVENTS (priv->keyboard_events), NULL);
+  return priv->keyboard_events;
+}
+
+/**
  * phosh_shell_get_screen_saver_manager:
  * @self: The shell singleton
  *

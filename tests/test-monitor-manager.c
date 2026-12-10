@@ -10,6 +10,7 @@
 #include "dbus/gsd-color-dbus.h"
 #include "monitor-manager.h"
 #include "shell-priv.h"
+#include "wlr-output-management-unstable-v1-client-protocol.h"
 
 #include "testlib-full-shell.h"
 
@@ -730,6 +731,290 @@ test_phosh_monitor_manager_night_light_gamma (PhoshTestFullShellFixture *fixture
 #endif
 
 
+static gboolean
+invoke_power_key_on_shell_thread (gpointer user_data)
+{
+  GAsyncQueue *done = user_data;
+  PhoshShell *shell = phosh_shell_get_default ();
+  PhoshKeyboardEvents *kbevents = phosh_shell_get_keyboard_events (shell);
+
+  g_action_group_activate_action (G_ACTION_GROUP (kbevents),
+                                  "XF86PowerOff",
+                                  g_variant_new_boolean (TRUE));
+  g_action_group_activate_action (G_ACTION_GROUP (kbevents),
+                                  "XF86PowerOff",
+                                  g_variant_new_boolean (FALSE));
+  g_async_queue_push (done, GINT_TO_POINTER (1));
+
+  return G_SOURCE_REMOVE;
+}
+
+
+static void
+trigger_power_key_sync (void)
+{
+  g_autoptr (GAsyncQueue) done = g_async_queue_new ();
+
+  g_main_context_invoke (NULL, invoke_power_key_on_shell_thread, done);
+  g_assert_nonnull (g_async_queue_timeout_pop (done, WAIT_TIMEOUT_US));
+}
+
+
+typedef struct {
+  struct wl_display *display;
+  struct wl_registry *registry;
+  struct zwlr_output_manager_v1 *manager;
+  struct zwlr_output_head_v1 *head;
+  uint32_t serial;
+  gboolean done;
+  gboolean config_done;
+  gboolean config_ok;
+} TestOutputCtl;
+
+
+static void
+test_head_noop_name (void *data, struct zwlr_output_head_v1 *head, const char *name) {}
+static void
+test_head_noop_desc (void *data, struct zwlr_output_head_v1 *head, const char *desc) {}
+static void
+test_head_noop_size (void *data, struct zwlr_output_head_v1 *head, int32_t w, int32_t h) {}
+static void
+test_head_noop_mode (void *data, struct zwlr_output_head_v1 *head, struct zwlr_output_mode_v1 *m) {}
+static void
+test_head_noop_enabled (void *data, struct zwlr_output_head_v1 *head, int32_t enabled) {}
+static void
+test_head_noop_cur_mode (void *data, struct zwlr_output_head_v1 *head, struct zwlr_output_mode_v1 *m) {}
+static void
+test_head_noop_pos (void *data, struct zwlr_output_head_v1 *head, int32_t x, int32_t y) {}
+static void
+test_head_noop_transform (void *data, struct zwlr_output_head_v1 *head, int32_t t) {}
+static void
+test_head_noop_scale (void *data, struct zwlr_output_head_v1 *head, wl_fixed_t scale) {}
+static void
+test_head_noop_finished (void *data, struct zwlr_output_head_v1 *head) {}
+static void
+test_head_noop_make (void *data, struct zwlr_output_head_v1 *head, const char *make) {}
+static void
+test_head_noop_model (void *data, struct zwlr_output_head_v1 *head, const char *model) {}
+static void
+test_head_noop_serial (void *data, struct zwlr_output_head_v1 *head, const char *serial) {}
+
+static const struct zwlr_output_head_v1_listener test_head_listener = {
+  .name = test_head_noop_name,
+  .description = test_head_noop_desc,
+  .physical_size = test_head_noop_size,
+  .mode = test_head_noop_mode,
+  .enabled = test_head_noop_enabled,
+  .current_mode = test_head_noop_cur_mode,
+  .position = test_head_noop_pos,
+  .transform = test_head_noop_transform,
+  .scale = test_head_noop_scale,
+  .finished = test_head_noop_finished,
+  .make = test_head_noop_make,
+  .model = test_head_noop_model,
+  .serial_number = test_head_noop_serial,
+};
+
+
+static void
+test_om_handle_head (void                          *data,
+                     struct zwlr_output_manager_v1 *manager,
+                     struct zwlr_output_head_v1    *head)
+{
+  TestOutputCtl *ctl = data;
+
+  if (!ctl->head)
+    ctl->head = head;
+  zwlr_output_head_v1_add_listener (head, &test_head_listener, ctl);
+}
+
+
+static void
+test_om_handle_done (void                          *data,
+                     struct zwlr_output_manager_v1 *manager,
+                     uint32_t                       serial)
+{
+  TestOutputCtl *ctl = data;
+
+  ctl->serial = serial;
+  ctl->done = TRUE;
+}
+
+
+static void
+test_om_handle_finished (void *data, struct zwlr_output_manager_v1 *manager)
+{
+}
+
+
+static const struct zwlr_output_manager_v1_listener test_om_listener = {
+  .head = test_om_handle_head,
+  .done = test_om_handle_done,
+  .finished = test_om_handle_finished,
+};
+
+
+static void
+test_cfg_succeeded (void *data, struct zwlr_output_configuration_v1 *cfg)
+{
+  TestOutputCtl *ctl = data;
+
+  ctl->config_done = TRUE;
+  ctl->config_ok = TRUE;
+  zwlr_output_configuration_v1_destroy (cfg);
+}
+
+
+static void
+test_cfg_failed (void *data, struct zwlr_output_configuration_v1 *cfg)
+{
+  TestOutputCtl *ctl = data;
+
+  ctl->config_done = TRUE;
+  ctl->config_ok = FALSE;
+  zwlr_output_configuration_v1_destroy (cfg);
+}
+
+
+static void
+test_cfg_cancelled (void *data, struct zwlr_output_configuration_v1 *cfg)
+{
+  TestOutputCtl *ctl = data;
+
+  ctl->config_done = TRUE;
+  ctl->config_ok = FALSE;
+  zwlr_output_configuration_v1_destroy (cfg);
+}
+
+
+static const struct zwlr_output_configuration_v1_listener test_cfg_listener = {
+  .succeeded = test_cfg_succeeded,
+  .failed = test_cfg_failed,
+  .cancelled = test_cfg_cancelled,
+};
+
+
+static void
+test_reg_global (void               *data,
+                 struct wl_registry *registry,
+                 uint32_t            name,
+                 const char         *interface,
+                 uint32_t            version)
+{
+  TestOutputCtl *ctl = data;
+
+  if (g_strcmp0 (interface, zwlr_output_manager_v1_interface.name) == 0) {
+    ctl->manager = wl_registry_bind (registry,
+                                     name,
+                                     &zwlr_output_manager_v1_interface,
+                                     MIN (version, 2));
+    zwlr_output_manager_v1_add_listener (ctl->manager, &test_om_listener, ctl);
+  }
+}
+
+
+static void
+test_reg_global_remove (void *data, struct wl_registry *registry, uint32_t name)
+{
+}
+
+
+static const struct wl_registry_listener test_reg_listener = {
+  .global = test_reg_global,
+  .global_remove = test_reg_global_remove,
+};
+
+
+static void
+test_phosh_monitor_manager_power_key_wake (PhoshTestFullShellFixture *fixture,
+                                           gconstpointer              unused)
+{
+  g_autoptr (GError) err = NULL;
+  g_autoptr (PhoshDBusDisplayConfig) proxy = NULL;
+  PhoshMonitorManager *mm;
+  PhoshMonitor *monitor;
+  TestOutputCtl ctl = { 0 };
+  struct zwlr_output_configuration_v1 *cfg;
+  gint64 deadline;
+
+  g_assert_nonnull (g_async_queue_timeout_pop (fixture->queue, POP_TIMEOUT));
+
+  mm = phosh_shell_get_monitor_manager (phosh_shell_get_default ());
+  g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, 1);
+
+  /* Path 1: disable head externally via wlr-output-management (wlr-randr --off) */
+  ctl.display = wl_display_connect (NULL);
+  g_assert_nonnull (ctl.display);
+  ctl.registry = wl_display_get_registry (ctl.display);
+  wl_registry_add_listener (ctl.registry, &test_reg_listener, &ctl);
+  wl_display_roundtrip (ctl.display);
+  g_assert_nonnull (ctl.manager);
+  wl_display_roundtrip (ctl.display);
+  g_assert_true (ctl.done);
+  g_assert_nonnull (ctl.head);
+
+  cfg = zwlr_output_manager_v1_create_configuration (ctl.manager, ctl.serial);
+  zwlr_output_configuration_v1_add_listener (cfg, &test_cfg_listener, &ctl);
+  zwlr_output_configuration_v1_disable_head (cfg, ctl.head);
+  zwlr_output_configuration_v1_apply (cfg);
+  while (!ctl.config_done)
+    wl_display_dispatch (ctl.display);
+  g_assert_true (ctl.config_ok);
+
+  deadline = g_get_monotonic_time () + WAIT_TIMEOUT_US;
+  while (phosh_monitor_manager_get_num_monitors (mm) != 0) {
+    g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+    g_usleep (10000);
+  }
+  g_assert_true (phosh_monitor_manager_has_outputs_off (mm));
+
+  /* KEY_POWER press + release must re-enable the disabled output */
+  trigger_power_key_sync ();
+
+  deadline = g_get_monotonic_time () + WAIT_TIMEOUT_US;
+  while (phosh_monitor_manager_get_num_monitors (mm) != 1 ||
+         phosh_monitor_manager_has_outputs_off (mm)) {
+    g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+    g_usleep (10000);
+  }
+  monitor = phosh_monitor_manager_get_monitor (mm, 0);
+  g_assert_nonnull (monitor);
+  g_assert_cmpint (phosh_monitor_get_power_save_mode (monitor), ==, PHOSH_MONITOR_POWER_SAVE_MODE_ON);
+
+  /* Path 2: blank via DisplayConfig PowerSaveMode = 3 (wlr-output-power-management) */
+  proxy = phosh_dbus_display_config_proxy_new_for_bus_sync (G_BUS_TYPE_SESSION,
+                                                            G_DBUS_PROXY_FLAGS_NONE,
+                                                            BUS_NAME,
+                                                            OBJECT_PATH,
+                                                            NULL,
+                                                            &err);
+  g_assert_no_error (err);
+  set_power_save_mode_sync (proxy, 3);
+
+  deadline = g_get_monotonic_time () + WAIT_TIMEOUT_US;
+  while (phosh_monitor_get_power_save_mode (monitor) != PHOSH_MONITOR_POWER_SAVE_MODE_OFF) {
+    g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+    g_usleep (10000);
+  }
+  g_assert_true (phosh_monitor_manager_has_outputs_off (mm));
+
+  trigger_power_key_sync ();
+
+  deadline = g_get_monotonic_time () + WAIT_TIMEOUT_US;
+  while (phosh_monitor_get_power_save_mode (monitor) != PHOSH_MONITOR_POWER_SAVE_MODE_ON ||
+         phosh_monitor_manager_has_outputs_off (mm)) {
+    g_assert_cmpint (g_get_monotonic_time (), <, deadline);
+    g_usleep (10000);
+  }
+  g_assert_cmpint (phosh_dbus_display_config_get_power_save_mode (PHOSH_DBUS_DISPLAY_CONFIG (mm)), ==, 0);
+
+  g_clear_pointer (&ctl.head, zwlr_output_head_v1_destroy);
+  g_clear_pointer (&ctl.manager, zwlr_output_manager_v1_destroy);
+  g_clear_pointer (&ctl.registry, wl_registry_destroy);
+  g_clear_pointer (&ctl.display, wl_display_disconnect);
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -746,6 +1031,8 @@ main (int argc, char *argv[])
                              test_phosh_monitor_manager_dpms_blanked);
   PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/monitor-manager/night_light_no_gamma", cfg,
                              test_phosh_monitor_manager_night_light_no_gamma);
+  PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/monitor-manager/power_key_wake", cfg,
+                             test_phosh_monitor_manager_power_key_wake);
 #ifdef HAVE_WAYLAND_SERVER
   PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/monitor-manager/night_light_gamma", cfg,
                              test_phosh_monitor_manager_night_light_gamma);

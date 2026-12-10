@@ -82,6 +82,7 @@ typedef struct _PhoshScreenSaverManager
 
   /* Power button */
   guint    long_press_id;
+  gboolean power_btn_state_on_press;
 
   GSettings *settings;
   gboolean lock_enabled;
@@ -190,38 +191,56 @@ on_long_press (gpointer data)
 }
 
 
+static gboolean
+screen_saver_outputs_off (PhoshScreenSaverManager *self)
+{
+  PhoshMonitorManager *mm = phosh_shell_get_monitor_manager (phosh_shell_get_default ());
+
+  return self->active || phosh_monitor_manager_has_outputs_off (mm);
+}
+
+
 static void
 on_power_button_pressed (GSimpleAction *action, GVariant *param, gpointer data)
 {
   PhoshScreenSaverManager *self = PHOSH_SCREEN_SAVER_MANAGER (data);
-  static gboolean state_on_press;
+  PhoshMonitorManager *mm = phosh_shell_get_monitor_manager (phosh_shell_get_default ());
   gboolean press = g_variant_get_boolean (param);
+  gboolean outputs_off = screen_saver_outputs_off (self);
 
-  /* We only detect long press when screen is active */
-  if (press && self->active == FALSE) {
-    if (self->long_press_id) {
-      g_warning ("Long press timer already active");
-      g_clear_handle_id (&self->long_press_id, g_source_remove);
+  if (press) {
+    self->power_btn_state_on_press = outputs_off;
+
+    if (!outputs_off) {
+      if (self->long_press_id) {
+        g_warning ("Long press timer already active");
+        g_clear_handle_id (&self->long_press_id, g_source_remove);
+      }
+      self->long_press_id = g_timeout_add_seconds (LONG_PRESS_TIMEOUT,
+                                                   on_long_press,
+                                                   self);
+      g_source_set_name_by_id (self->long_press_id, "[PhoshScreensaverManager] long press");
+      return;
     }
-    self->long_press_id = g_timeout_add_seconds (LONG_PRESS_TIMEOUT,
-                                                 on_long_press,
-                                                 self);
-    g_source_set_name_by_id (self->long_press_id, "[PhoshScreensaverManager] long press");
+
+    /* Outputs are off (either via screensaver/wlr-output-power or disabled head):
+     * wake them directly instead of relying solely on session presence changing. */
+    unarm_lock_delay_timer (self, "power button wake");
+    phosh_monitor_manager_wake_outputs (mm);
+    return;
   }
 
-  /* Press already unblanks since presence status changes due to key press so nothing to do here */
-  if (press) {
-    state_on_press = self->active;
+  /* Do not blank on release if outputs were already off when pressed */
+  if (self->power_btn_state_on_press) {
+    self->power_btn_state_on_press = FALSE;
     return;
   }
 
   /* If state changed during press, we're done (unblank) */
-  if (self->active != state_on_press)
+  if (outputs_off) {
+    g_clear_handle_id (&self->long_press_id, g_source_remove);
     return;
-
-  /* screen already blanked, no need to do anything on key release */
-  if (self->active)
-    return;
+  }
 
   /* The long press triggered so don't change screen saver state */
   if (self->long_press_id == 0)
