@@ -1,3 +1,11 @@
+deck (0.59.0-1omnipha5) trixie; urgency=medium
+
+  * Rebuild Debian 13 (trixie) arm64 packages from updated main (b34f7c6)
+    making the ticket-box lockscreen plugin optional via
+    -Dticket-box-plugin=auto (PR #26).
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Thu, 10 Dec 2026 01:01:24 +0100
+
 deck (0.59.0-1omnipha4) trixie; urgency=medium
 
   * Rebuild Debian 13 (trixie) arm64 packages from updated main
