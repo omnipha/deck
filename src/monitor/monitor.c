@@ -81,10 +81,23 @@ output_handle_done (void             *data,
 {
   PhoshMonitor *self = PHOSH_MONITOR (data);
   g_autoptr (GError) err = NULL;
+  g_autoptr (PhoshMonitor) hold = NULL;
+
+  if (!self->wl_output)
+    return;
 
   if (phosh_monitor_is_configured (self))
     return;
 
+  /* Wait until mode and xdg-output metadata are populated */
+  if (!self->modes || self->current_mode >= self->modes->len)
+    return;
+
+  if (self->xdg_output &&
+      (!self->name || self->logical.width <= 0 || self->logical.height <= 0))
+    return;
+
+  hold = g_object_ref (self);
   self->wl_output_done = TRUE;
 
   if (!self->backlight && self->name) {
@@ -190,7 +203,14 @@ static void
 xdg_output_v1_handle_done (void *data,
                            struct zxdg_output_v1 *zxdg_output_v1)
 {
-  /* Nothing to be done */
+  PhoshMonitor *self = PHOSH_MONITOR (data);
+
+  g_return_if_fail (PHOSH_IS_MONITOR (self));
+
+  if (self->wl_output && !self->wl_output_done &&
+      self->name && self->logical.width > 0 && self->logical.height > 0 &&
+      self->modes->len > 0)
+    output_handle_done (self, self->wl_output);
 }
 
 
@@ -350,16 +370,25 @@ phosh_monitor_get_property (GObject *object,
 }
 
 
+void
+phosh_monitor_release_wl_resources (PhoshMonitor *self)
+{
+  g_return_if_fail (PHOSH_IS_MONITOR (self));
+
+  g_clear_pointer (&self->xdg_output, zxdg_output_v1_destroy);
+  g_clear_pointer (&self->wlr_output_power, zwlr_output_power_v1_destroy);
+  g_clear_pointer (&self->gamma_control, zwlr_gamma_control_v1_destroy);
+  g_clear_object (&self->backlight);
+  self->wl_output = NULL;
+}
+
+
 static void
 phosh_monitor_dispose (GObject *object)
 {
   PhoshMonitor *self = PHOSH_MONITOR (object);
 
-  g_clear_pointer (&self->xdg_output, zxdg_output_v1_destroy);
-  g_clear_pointer (&self->wlr_output_power, zwlr_output_power_v1_destroy);
-  g_clear_pointer (&self->gamma_control, zwlr_gamma_control_v1_destroy);
-
-  g_clear_object (&self->backlight);
+  phosh_monitor_release_wl_resources (self);
 
   G_OBJECT_CLASS (phosh_monitor_parent_class)->dispose (object);
 }

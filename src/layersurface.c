@@ -459,6 +459,13 @@ phosh_layer_surface_map (GtkWidget *widget)
   }
   g_debug ("Mapped '%s' (%p)", priv->namespace, self);
 
+  if (priv->wl_output && !phosh_wayland_has_wl_output (wl, priv->wl_output)) {
+    g_debug ("Skipping map of '%s' (%p): wl_output %p is gone",
+             priv->namespace, self, priv->wl_output);
+    priv->wl_output = NULL;
+    return;
+  }
+
   priv->layer_surface = zwlr_layer_shell_v1_get_layer_surface (priv->layer_shell,
                                                                priv->wl_surface,
                                                                priv->wl_output,
@@ -516,13 +523,26 @@ phosh_layer_surface_map (GtkWidget *widget)
 
 
 static void
+clear_frame_clock (PhoshLayerSurface *self)
+{
+  PhoshLayerSurfacePrivate *priv = phosh_layer_surface_get_instance_private (self);
+
+  if (priv->after_paint_id && priv->frame_clock &&
+      g_signal_handler_is_connected (priv->frame_clock, priv->after_paint_id)) {
+    g_signal_handler_disconnect (priv->frame_clock, priv->after_paint_id);
+  }
+  priv->after_paint_id = 0;
+  g_clear_object (&priv->frame_clock);
+}
+
+
+static void
 phosh_layer_surface_unmap (GtkWidget *widget)
 {
   PhoshLayerSurface *self = PHOSH_LAYER_SURFACE (widget);
   PhoshLayerSurfacePrivate *priv = phosh_layer_surface_get_instance_private (self);
 
-  g_clear_signal_handler (&priv->after_paint_id, priv->frame_clock);
-  g_clear_object (&priv->frame_clock);
+  clear_frame_clock (self);
   thaw_updates_if_frozen (self);
   priv->configured = FALSE;
   priv->drawn_scale = 0;
@@ -551,8 +571,7 @@ phosh_layer_surface_dispose (GObject *object)
   PhoshLayerSurfacePrivate *priv = phosh_layer_surface_get_instance_private (self);
 
   phosh_layer_surface_set_stacked (self, NULL, FALSE);
-  g_clear_signal_handler (&priv->after_paint_id, priv->frame_clock);
-  g_clear_object (&priv->frame_clock);
+  clear_frame_clock (self);
   thaw_updates_if_frozen (self);
   priv->configured = FALSE;
   g_clear_pointer (&priv->alpha_surface, zphoc_alpha_layer_surface_v1_destroy);

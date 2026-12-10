@@ -165,6 +165,8 @@ typedef struct {
   PhoshBackgroundManager     *background_manager;
   PhoshCallsManager          *calls_manager;
   PhoshMonitor               *primary_monitor;
+  gulong                      primary_monitor_power_mode_id;
+  gulong                      primary_monitor_configured_id;
   PhoshMonitor               *builtin_monitor;
   PhoshMonitorManager        *monitor_manager;
   PhoshLockscreenManager     *lockscreen_manager;
@@ -391,22 +393,53 @@ on_primary_monitor_configured (PhoshShell *self, PhoshMonitor *monitor)
 
 
 static void
+disconnect_primary_monitor_signal_handlers (PhoshShell *self)
+{
+  PhoshShellPrivate *priv = phosh_shell_get_instance_private (self);
+
+  if (priv->primary_monitor) {
+    if (priv->primary_monitor_configured_id &&
+        g_signal_handler_is_connected (priv->primary_monitor,
+                                       priv->primary_monitor_configured_id)) {
+      g_signal_handler_disconnect (priv->primary_monitor,
+                                   priv->primary_monitor_configured_id);
+    }
+    if (priv->primary_monitor_power_mode_id &&
+        g_signal_handler_is_connected (priv->primary_monitor,
+                                       priv->primary_monitor_power_mode_id)) {
+      g_signal_handler_disconnect (priv->primary_monitor,
+                                   priv->primary_monitor_power_mode_id);
+    }
+  }
+
+  priv->primary_monitor_configured_id = 0;
+  priv->primary_monitor_power_mode_id = 0;
+}
+
+
+static void
 setup_primary_monitor_signal_handlers (PhoshShell *self)
 {
   PhoshShellPrivate *priv = phosh_shell_get_instance_private (self);
 
+  disconnect_primary_monitor_signal_handlers (self);
+
   if (!priv->primary_monitor)
     return;
 
-  g_signal_connect_swapped (priv->primary_monitor,
-                            "notify::power-mode",
-                            G_CALLBACK (on_primary_monitor_power_mode_changed),
-                            self);
+  priv->primary_monitor_power_mode_id =
+    g_signal_connect_object (priv->primary_monitor,
+                             "notify::power-mode",
+                             G_CALLBACK (on_primary_monitor_power_mode_changed),
+                             self,
+                             G_CONNECT_SWAPPED);
 
-  g_signal_connect_object (priv->primary_monitor, "configured",
-                           G_CALLBACK (on_primary_monitor_configured),
-                           self,
-                           G_CONNECT_SWAPPED);
+  priv->primary_monitor_configured_id =
+    g_signal_connect_object (priv->primary_monitor,
+                             "configured",
+                             G_CALLBACK (on_primary_monitor_configured),
+                             self,
+                             G_CONNECT_SWAPPED);
 
   if (phosh_monitor_is_configured (priv->primary_monitor))
     on_primary_monitor_configured (self, priv->primary_monitor);
@@ -458,6 +491,12 @@ panels_create (PhoshShell *self)
                     G_CALLBACK (gtk_widget_destroyed),
                     &priv->home);
   g_object_bind_property (self, "overview-visible", priv->home, "visible", G_BINDING_SYNC_CREATE);
+
+  /* Binding overview-visible can map home immediately (wl_display_roundtrip);
+   * bail out cleanly if the output disappeared while mapping. */
+  if (phosh_shell_get_primary_monitor (self) != monitor ||
+      !phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (monitor)))
+    return;
 
   if (priv->top_panel) {
     g_signal_connect_swapped (priv->top_panel,
@@ -668,6 +707,7 @@ phosh_shell_dispose (GObject *object)
   g_clear_object (&priv->lockscreen_manager);
   g_clear_object (&priv->monitor_manager);
   g_clear_object (&priv->builtin_monitor);
+  disconnect_primary_monitor_signal_handlers (self);
   g_clear_object (&priv->primary_monitor);
   g_clear_object (&priv->background_manager);
   g_clear_object (&priv->keyboard_events);
@@ -1620,16 +1660,7 @@ phosh_shell_set_primary_monitor (PhoshShell *self, PhoshMonitor *monitor)
   if (monitor == priv->primary_monitor)
     return;
 
-  if (priv->primary_monitor) {
-    g_signal_handlers_disconnect_by_func (priv->primary_monitor,
-                                          G_CALLBACK (on_primary_monitor_configured),
-                                          self);
-  }
-  if (priv->builtin_monitor) {
-    g_signal_handlers_disconnect_by_func (priv->builtin_monitor,
-                                          G_CALLBACK (on_primary_monitor_power_mode_changed),
-                                          self);
-  }
+  disconnect_primary_monitor_signal_handlers (self);
 
   if (monitor != NULL) {
     /* Make sure the new monitor exists */
@@ -1647,8 +1678,11 @@ phosh_shell_set_primary_monitor (PhoshShell *self, PhoshMonitor *monitor)
 
   /* Move panels to the new monitor by recreating the layer-shell surfaces */
   panels_dispose (self);
-  if (monitor)
+  if (monitor) {
     panels_create (self);
+    if (priv->primary_monitor != monitor)
+      return;
+  }
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PRIMARY_MONITOR]);
 

@@ -995,13 +995,24 @@ on_monitor_n_gamma_entries_changed (PhoshMonitorManager *self)
 static void
 on_monitor_configured (PhoshMonitorManager *self, PhoshMonitor *monitor)
 {
+  g_autoptr (PhoshMonitor) hold = NULL;
+
   g_return_if_fail (PHOSH_IS_MONITOR_MANAGER (self));
   g_return_if_fail (PHOSH_IS_MONITOR (monitor));
+
+  hold = g_object_ref (monitor);
+  /* Disconnect before emitting monitor-added because listeners synchronously run
+   * wl_display_roundtrip() while mapping layer surfaces, which could otherwise
+   * re-enter on_monitor_configured() or remove/dispose monitor mid-emission. */
+  g_signal_handlers_disconnect_by_func (monitor, G_CALLBACK (on_monitor_configured), self);
 
   g_signal_emit (self, signals[SIGNAL_MONITOR_ADDED], 0, monitor);
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_N_MONITORS]);
 
-  g_signal_handlers_disconnect_by_data (monitor, self);
+  if (!g_ptr_array_find (self->monitors, monitor, NULL) ||
+      !phosh_wayland_has_wl_output (phosh_wayland_get_default (),
+                                    phosh_monitor_get_wl_output (monitor)))
+    return;
 
   /* A monitor reconfiguration via DBus might have a pending primary monitor change */
   if (self->pending_primary) {
@@ -1064,18 +1075,23 @@ on_wl_outputs_changed (PhoshMonitorManager *self, GParamSpec *pspec, PhoshWaylan
   PhoshMonitor *monitor;
 
   /* Check for gone outputs */
-  for (int i = 0; i < self->monitors->len; i++) {
+  for (guint i = 0; i < self->monitors->len; ) {
     monitor = g_ptr_array_index (self->monitors, i);
     if (!phosh_wayland_has_wl_output (wl, monitor->wl_output)) {
+      g_autoptr (PhoshMonitor) hold = g_object_ref (monitor);
+
       g_debug ("Monitor %p (%s) gone", monitor, monitor->name);
-      /* Give up on wayland resources early otherwise we might not be able to
-         bind them if the same output shows up again */
-      g_object_run_dispose (G_OBJECT (monitor));
+      /* Tear down shell/layer/drag-surface state first, then release Wayland
+       * proxies without g_object_run_dispose() so active signal emissions on
+       * monitor do not hit g_signal_handlers_destroy() mid-flight. */
       g_signal_emit (self, signals[SIGNAL_MONITOR_REMOVED], 0, monitor);
-      /* The monitor is removed from monitors in the class'es default
-       * signal handler */
-      return;
+      phosh_monitor_release_wl_resources (monitor);
+      if (!g_ptr_array_find (self->monitors, monitor, NULL)) {
+        i = 0;
+        continue;
+      }
     }
+    i++;
   }
 
   /* Check for new outputs */

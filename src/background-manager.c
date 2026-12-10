@@ -317,10 +317,17 @@ on_monitor_removed (PhoshBackgroundManager *self,
 static void
 on_monitor_configured (PhoshBackgroundManager *self, PhoshMonitor *monitor)
 {
+  PhoshWayland *wl = phosh_wayland_get_default ();
   PhoshBackground *background;
   float scale;
 
   g_return_if_fail (PHOSH_IS_MONITOR (monitor));
+
+  if (!phosh_monitor_get_wl_output (monitor) ||
+      !phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (monitor))) {
+    g_hash_table_remove (self->backgrounds, monitor);
+    return;
+  }
 
   scale = phosh_monitor_get_fractional_scale (monitor);
   g_debug ("Monitor %p (%s) configured, scale %f", monitor, monitor->name, scale);
