@@ -1,3 +1,11 @@
+deck (0.59.0-1omnipha6) trixie; urgency=medium
+
+  * Rebuild Debian 13 (trixie) arm64 packages from updated main (c47dfd0)
+    fixing handler_unref_R and stale output map across rapid off/on toggles
+    (deck#21, PR #28).
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Thu, 10 Dec 2026 09:35:00 +0000
+
 deck (0.59.0-1omnipha5) trixie; urgency=medium
 
   * Rebuild Debian 13 (trixie) arm64 packages from updated main (b34f7c6)
