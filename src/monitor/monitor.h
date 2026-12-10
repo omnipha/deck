@@ -147,6 +147,7 @@ struct _PhoshMonitor {
 G_DECLARE_FINAL_TYPE (PhoshMonitor, phosh_monitor, PHOSH, MONITOR, GObject)
 
 PhoshMonitor     * phosh_monitor_new_from_wl_output (gpointer wl_output);
+void               phosh_monitor_release_wl_resources (PhoshMonitor *self);
 PhoshMonitorMode * phosh_monitor_get_current_mode (PhoshMonitor *self);
 gboolean           phosh_monitor_is_configured (PhoshMonitor *self);
 gboolean           phosh_monitor_is_builtin (PhoshMonitor *self);

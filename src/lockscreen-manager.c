@@ -346,6 +346,10 @@ lock_primary_monitor (PhoshLockscreenManager *self)
       !phosh_wayland_has_wl_output (wl, phosh_monitor_get_wl_output (primary_monitor)))
     return;
 
+  /* Tear down any previous lockscreen before replacing self->lockscreen so rapid
+   * monitor toggles cannot leak an unclosed PhoshLockscreen widget. */
+  g_clear_pointer (&self->lockscreen, phosh_cp_widget_destroy);
+
   /* The primary output gets the clock, keypad, ... */
   self->lockscreen = PHOSH_LOCKSCREEN (phosh_lockscreen_new (
                                          lockscreen_type,

@@ -639,7 +639,9 @@ phosh_top_panel_map (GtkWidget *widget)
 
   GTK_WIDGET_CLASS (phosh_top_panel_parent_class)->map (widget);
 
-  if (self->background && phosh_layer_surface_get_layer_surface (PHOSH_LAYER_SURFACE (self)))
+  if (self->background &&
+      phosh_layer_surface_get_layer_surface (PHOSH_LAYER_SURFACE (self)) &&
+      phosh_layer_surface_get_layer_surface (PHOSH_LAYER_SURFACE (self->background)))
     phosh_layer_surface_set_stacked_below (PHOSH_LAYER_SURFACE (self->background),
                                            PHOSH_LAYER_SURFACE (self));
 }

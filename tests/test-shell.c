@@ -575,7 +575,7 @@ drain_main_loop_ms (guint ms)
 
 
 static void
-apply_all_heads_enabled (OutputController *ctl, gboolean enabled)
+apply_all_heads_enabled_with_settle (OutputController *ctl, gboolean enabled, guint settle_ms)
 {
   struct zwlr_output_configuration_v1 *config;
 
@@ -607,7 +607,93 @@ apply_all_heads_enabled (OutputController *ctl, gboolean enabled)
     drain_main_loop_ms (25);
   g_assert_true (ctl->config_done);
   g_assert_true (ctl->config_ok);
+  if (settle_ms > 0)
+    drain_main_loop_ms (settle_ms);
+}
+
+
+static void
+apply_all_heads_enabled (OutputController *ctl, gboolean enabled)
+{
+  apply_all_heads_enabled_with_settle (ctl, enabled, 100);
+}
+
+
+static void
+run_rapid_output_toggle_test (guint expected_monitors)
+{
+  /* Sweep post-enable pump durations so disable lands at different points in
+   * monitor configure / layer-surface map roundtrips while keeping test runtime
+   * well under Meson's default 30 s timeout under emulation. */
+  const guint enable_delays_ms[] = { 0, 50, 200, 320 };
+  PhoshShell *shell;
+  PhoshMonitorManager *mm;
+  OutputController ctl = { 0 };
+  GLogLevelFlags flags;
+  gboolean success = FALSE;
+
+  shell = phosh_test_get_shell (&flags);
+  phosh_shell_set_default (shell);
+
+  mm = phosh_shell_get_monitor_manager (shell);
+  g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, expected_monitors);
+
+  g_idle_add (on_idle, &success);
+  gtk_main ();
+  g_assert_true (success);
+
+  /* Keep warnings non-fatal (chroot lacks optional icon/background assets),
+   * while Gdk/GLib criticals and aborts (gdk_monitor_get_workarea, handler_unref_R)
+   * fail the test immediately. */
+  g_log_set_always_fatal (flags & ~G_LOG_LEVEL_WARNING);
+
+  ctl.heads = g_ptr_array_new_with_free_func (output_head_free);
+  ctl.display = wl_display_connect (NULL);
+  g_assert_nonnull (ctl.display);
+  ctl.registry = wl_display_get_registry (ctl.display);
+  wl_registry_add_listener (ctl.registry, &test_registry_listener, &ctl);
+  wl_display_roundtrip (ctl.display);
+  g_assert_nonnull (ctl.manager);
+  wl_display_roundtrip (ctl.display);
+  g_assert_true (ctl.done);
+  g_assert_cmpuint (ctl.heads->len, ==, expected_monitors);
+
+  /* Exercise unlocked shell (home drag-surface mapped) matching --unlocked */
+  phosh_shell_set_locked (shell, FALSE);
   drain_main_loop_ms (100);
+
+  for (guint cycle = 0; cycle < G_N_ELEMENTS (enable_delays_ms); cycle++) {
+    apply_all_heads_enabled_with_settle (&ctl, FALSE, 0);
+    apply_all_heads_enabled_with_settle (&ctl, TRUE, enable_delays_ms[cycle]);
+  }
+
+  /* Settle cleanly and confirm the shell still sees all outputs active */
+  drain_main_loop_ms (200);
+  g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, expected_monitors);
+
+  g_log_set_always_fatal (flags);
+
+  g_clear_pointer (&ctl.heads, g_ptr_array_unref);
+  g_clear_pointer (&ctl.manager, zwlr_output_manager_v1_destroy);
+  g_clear_pointer (&ctl.registry, wl_registry_destroy);
+  g_clear_pointer (&ctl.display, wl_display_disconnect);
+
+  g_assert_finalize_object (shell);
+  phosh_test_drain_events ();
+}
+
+
+static void
+test_shell_singlehead_rapid_toggle (PhoshTestCompositorFixture *fixture, gconstpointer unused)
+{
+  run_rapid_output_toggle_test (1);
+}
+
+
+static void
+test_shell_dualhead_rapid_toggle (PhoshTestCompositorFixture *fixture, gconstpointer unused)
+{
+  run_rapid_output_toggle_test (2);
 }
 
 
@@ -677,10 +763,14 @@ main (int argc, char *argv[])
 
   g_test_add ("/phosh/shell/new", PhoshTestCompositorFixture, NULL,
               compositor_setup, test_shell_new, compositor_teardown);
+  g_test_add ("/phosh/shell/singlehead-rapid-toggle", PhoshTestCompositorFixture, NULL,
+              compositor_setup, test_shell_singlehead_rapid_toggle, compositor_teardown);
   g_test_add ("/phosh/shell/dualhead", PhoshTestCompositorFixture, NULL,
               compositor_setup_dualhead, test_shell_new_two_outputs, compositor_teardown);
   g_test_add ("/phosh/shell/dualhead-toggle-all-outputs", PhoshTestCompositorFixture, NULL,
               compositor_setup_dualhead, test_shell_dualhead_toggle_all_outputs, compositor_teardown);
+  g_test_add ("/phosh/shell/dualhead-rapid-toggle", PhoshTestCompositorFixture, NULL,
+              compositor_setup_dualhead, test_shell_dualhead_rapid_toggle, compositor_teardown);
   g_test_add ("/phosh/shell/external-display-panel", PhoshTestCompositorFixture, NULL,
               compositor_setup, test_shell_external_display_panel, compositor_teardown);
 
