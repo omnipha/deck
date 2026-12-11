@@ -565,6 +565,9 @@ phosh_monitor_is_builtin (PhoshMonitor *self)
       return TRUE;
   }
 
+  if (self->name && g_str_has_prefix (self->name, "Unknown-"))
+    return TRUE;
+
   return phosh_monitor_connector_is_builtin (self->conn_type);
 }
 

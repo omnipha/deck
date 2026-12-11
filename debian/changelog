@@ -1,3 +1,15 @@
+deck (0.59.0-1omnipha11) trixie; urgency=medium
+
+  * Treat simpledrm/ofdrm Unknown-* outputs as built-in panels in
+    phosh_monitor_is_builtin() and phosh_head_is_builtin() so
+    PhoshLayoutManager applies cutout and rounded-corner layout shifts
+    on p3s/mb011 Unknown-1 (linux-samsung-s21-exynos2100#144).
+  * Ship gmobile display panel profile data/gmobile/display-panels/samsung,p3s.json
+    (1440x3200, border-radius 168, centered punch-hole camera cutout) in
+    deck-common.
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Fri, 11 Dec 2026 23:18:00 +0000
+
 deck (0.59.0-1omnipha10) trixie; urgency=medium
 
   * Allow firmware/platform/raw backlight fallback in

@@ -1,0 +1,14 @@
+{
+  "name": "Samsung Galaxy S21 Ultra 5G",
+  "x-res": 1440,
+  "y-res": 3200,
+  "border-radius": 168,
+  "width": 71,
+  "height": 158,
+  "cutouts": [
+    {
+      "name": "camera",
+      "path": "M 720 16 a 48 48 0 0 0 0 96 a 48 48 0 0 0 0 -96 Z"
+    }
+  ]
+}

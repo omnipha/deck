@@ -17,6 +17,7 @@
 #include <gdk/gdkwayland.h>
 #include <glib.h>
 #include <glib/gstdio.h>
+#include <gmobile.h>
 #include <handy.h>
 
 
@@ -753,6 +754,76 @@ test_shell_dualhead_toggle_all_outputs (PhoshTestCompositorFixture *fixture, gco
 }
 
 
+static void
+test_shell_p3s_display_panel_profile (PhoshTestCompositorFixture *fixture, gconstpointer unused)
+{
+  g_autoptr (GError) err = NULL;
+  g_autofree char *panel_path = NULL;
+  g_autofree char *data = NULL;
+  g_autoptr (GmDisplayPanel) panel = NULL;
+  GListModel *cutouts;
+  g_autoptr (GmCutout) cutout = NULL;
+  const GmRect *bounds;
+  PhoshShell *shell;
+  PhoshMonitor *monitor;
+  GLogLevelFlags flags;
+  gboolean success;
+  char *orig_name;
+  PhoshMonitorConnectorType orig_type;
+
+  panel_path = g_build_filename (TEST_DATA_DIR, "..", "..", "data",
+                                 "gmobile", "display-panels", "samsung,p3s.json", NULL);
+  g_assert_true (g_file_get_contents (panel_path, &data, NULL, &err));
+  g_assert_no_error (err);
+
+  panel = gm_display_panel_new_from_data (data, &err);
+  g_assert_no_error (err);
+  g_assert_nonnull (panel);
+  g_assert_cmpint (gm_display_panel_get_x_res (panel), ==, 1440);
+  g_assert_cmpint (gm_display_panel_get_y_res (panel), ==, 3200);
+  g_assert_cmpint (gm_display_panel_get_border_radius (panel), ==, 168);
+
+  cutouts = gm_display_panel_get_cutouts (panel);
+  g_assert_cmpuint (g_list_model_get_n_items (cutouts), ==, 1);
+  cutout = g_list_model_get_item (cutouts, 0);
+  bounds = gm_cutout_get_bounds (cutout);
+  g_assert_cmpint (bounds->x, ==, 672);
+  g_assert_cmpint (bounds->y, ==, 16);
+  g_assert_cmpint (bounds->width, ==, 96);
+  g_assert_cmpint (bounds->height, ==, 96);
+
+  shell = phosh_test_get_shell (&flags);
+  phosh_shell_set_default (shell);
+  g_idle_add (on_idle, &success);
+  gtk_main ();
+  g_log_set_always_fatal (flags);
+  g_assert_true (success);
+
+  monitor = phosh_shell_get_primary_monitor (shell);
+  g_assert_nonnull (monitor);
+  orig_name = monitor->name;
+  orig_type = monitor->conn_type;
+
+  monitor->name = "Unknown-1";
+  monitor->conn_type = phosh_monitor_connector_type_from_name ("Unknown-1");
+  g_assert_true (phosh_monitor_is_builtin (monitor));
+
+  monitor->name = "DP-1";
+  monitor->conn_type = phosh_monitor_connector_type_from_name ("DP-1");
+  g_assert_false (phosh_monitor_is_builtin (monitor));
+
+  monitor->name = "DSI-1";
+  monitor->conn_type = phosh_monitor_connector_type_from_name ("DSI-1");
+  g_assert_true (phosh_monitor_is_builtin (monitor));
+
+  monitor->name = orig_name;
+  monitor->conn_type = orig_type;
+
+  g_assert_finalize_object (shell);
+  phosh_test_drain_events ();
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -773,6 +844,8 @@ main (int argc, char *argv[])
               compositor_setup_dualhead, test_shell_dualhead_rapid_toggle, compositor_teardown);
   g_test_add ("/phosh/shell/external-display-panel", PhoshTestCompositorFixture, NULL,
               compositor_setup, test_shell_external_display_panel, compositor_teardown);
+  g_test_add ("/phosh/shell/p3s-display-panel-profile", PhoshTestCompositorFixture, NULL,
+              compositor_setup, test_shell_p3s_display_panel_profile, compositor_teardown);
 
   return g_test_run ();
 }

@@ -621,6 +621,9 @@ phosh_head_is_builtin (PhoshHead *self)
 {
   g_return_val_if_fail (PHOSH_IS_HEAD (self), FALSE);
 
+  if (self->name && g_str_has_prefix (self->name, "Unknown-"))
+    return TRUE;
+
   return phosh_monitor_connector_is_builtin (self->conn_type);
 }
 

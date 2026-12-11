@@ -129,8 +129,15 @@ install_data([schema] + overrides, install_dir: schemasdir)
 subdir('systemd')
 subdir('icons')
 
-install_data('keel.ini', install_dir: pkgdatadir)
+install_data(
+  'keel.ini',
+  install_dir: pkgdatadir,
+)
 install_symlink('phoc.ini', install_dir: pkgdatadir, pointing_to: 'keel.ini')
+install_data(
+  'gmobile/display-panels/samsung,p3s.json',
+  install_dir: datadir / 'gmobile' / 'display-panels',
+)
 install_data(
   'wayland-sessions/deck.desktop',
   install_dir: 'share/wayland-sessions',
