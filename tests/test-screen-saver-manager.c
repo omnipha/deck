@@ -9,6 +9,7 @@
 #include "shell-priv.h"
 #include "keyboard-events.h"
 #include "monitor-manager-priv.h"
+#include "phosh-idle-dbus.h"
 #include "screen-saver-manager.h"
 #include "wall-clock.h"
 
@@ -363,6 +364,167 @@ test_power_button_wake_and_long_press (PhoshTestCompositorFixture *fixture,
   drain_main_loop_ms (20);
 }
 
+typedef struct {
+  PhoshIdleDBusObjectManagerClient *client;
+  guint watch_id;
+  guint fired_count;
+  gboolean add_done;
+  gboolean remove_done;
+} IdleWatchTracker;
+
+static void
+on_idle_watch_fired (PhoshIdleDBusIdleMonitor *proxy,
+                     guint                     id,
+                     gpointer                  user_data)
+{
+  IdleWatchTracker *tracker = user_data;
+
+  if (id == tracker->watch_id)
+    tracker->fired_count++;
+}
+
+static void
+on_idle_manager_client_ready (GObject *source, GAsyncResult *res, gpointer user_data)
+{
+  IdleWatchTracker *tracker = user_data;
+  g_autoptr (GError) err = NULL;
+  GDBusObjectManager *mgr;
+
+  mgr = phosh_idle_dbus_object_manager_client_new_for_bus_finish (res, &err);
+  g_assert_no_error (err);
+  tracker->client = PHOSH_IDLE_DBUS_OBJECT_MANAGER_CLIENT (mgr);
+}
+
+static void
+on_add_idle_watch_done (GObject *source, GAsyncResult *res, gpointer user_data)
+{
+  IdleWatchTracker *tracker = user_data;
+  g_autoptr (GError) err = NULL;
+  gboolean ok;
+
+  ok = phosh_idle_dbus_idle_monitor_call_add_idle_watch_finish (
+    PHOSH_IDLE_DBUS_IDLE_MONITOR (source), &tracker->watch_id, res, &err);
+  g_assert_no_error (err);
+  g_assert_true (ok);
+  tracker->add_done = TRUE;
+}
+
+static void
+on_remove_idle_watch_done (GObject *source, GAsyncResult *res, gpointer user_data)
+{
+  IdleWatchTracker *tracker = user_data;
+  g_autoptr (GError) err = NULL;
+  gboolean ok;
+
+  ok = phosh_idle_dbus_idle_monitor_call_remove_watch_finish (
+    PHOSH_IDLE_DBUS_IDLE_MONITOR (source), res, &err);
+  g_assert_no_error (err);
+  g_assert_true (ok);
+  tracker->remove_done = TRUE;
+}
+
+static void
+test_idle_timers_reset_on_unblank (PhoshTestCompositorFixture *fixture,
+                                   gconstpointer               unused)
+{
+  PhoshShell *shell;
+  PhoshScreenSaverManager *ss;
+  PhoshMonitor *primary;
+  GLogLevelFlags flags;
+  gboolean success = FALSE;
+  gboolean active = FALSE;
+  g_autoptr (PhoshIdleDBusObjectManagerClient) client = NULL;
+  g_autoptr (GDBusObject) object = NULL;
+  g_autoptr (PhoshIdleDBusIdleMonitor) proxy = NULL;
+  IdleWatchTracker tracker = { 0 };
+
+  gtk_init (NULL, NULL);
+  hdy_init ();
+
+  g_log_writer_default_set_debug_domains ((const char * const[]){ "all", NULL });
+  flags = g_log_set_always_fatal (0);
+  g_log_set_always_fatal (flags & ~G_LOG_LEVEL_WARNING);
+
+  shell = phosh_shell_new ();
+  g_assert_true (PHOSH_IS_SHELL (shell));
+  phosh_shell_set_default (shell);
+
+  g_idle_add (on_idle, &success);
+  gtk_main ();
+  g_assert_true (success);
+
+  ss = phosh_shell_get_screen_saver_manager (shell);
+  g_assert_nonnull (ss);
+  primary = phosh_shell_get_primary_monitor (shell);
+  g_assert_nonnull (primary);
+
+  phosh_shell_set_locked (shell, FALSE);
+  drain_main_loop_ms (100);
+
+  phosh_idle_dbus_object_manager_client_new_for_bus (
+    G_BUS_TYPE_SESSION,
+    G_DBUS_OBJECT_MANAGER_CLIENT_FLAGS_NONE,
+    "org.gnome.Mutter.IdleMonitor",
+    "/org/gnome/Mutter/IdleMonitor",
+    NULL,
+    on_idle_manager_client_ready,
+    &tracker);
+  for (int i = 0; i < 80 && !tracker.client; i++)
+    drain_main_loop_ms (25);
+  g_assert_nonnull (tracker.client);
+  client = tracker.client;
+
+  object = g_dbus_object_manager_get_object (G_DBUS_OBJECT_MANAGER (client),
+                                             "/org/gnome/Mutter/IdleMonitor/Core");
+  g_assert_true (PHOSH_IDLE_DBUS_IS_OBJECT (object));
+  proxy = phosh_idle_dbus_object_get_idle_monitor (PHOSH_IDLE_DBUS_OBJECT (object));
+  g_assert_true (G_IS_DBUS_PROXY (proxy));
+
+  g_signal_connect (proxy, "watch-fired", G_CALLBACK (on_idle_watch_fired), &tracker);
+  phosh_idle_dbus_idle_monitor_call_add_idle_watch (
+    proxy, 250, NULL, on_add_idle_watch_done, &tracker);
+  for (int i = 0; i < 80 && !tracker.add_done; i++)
+    drain_main_loop_ms (25);
+  g_assert_true (tracker.add_done);
+  g_assert_cmpuint (tracker.watch_id, >, 0);
+
+  for (int i = 0; i < 80 && tracker.fired_count < 1; i++)
+    drain_main_loop_ms (25);
+  g_assert_cmpuint (tracker.fired_count, ==, 1);
+
+  /* Blank via power save mode (simulating idle screensaver activation) */
+  phosh_shell_enable_power_save (shell, TRUE);
+  for (int i = 0; i < 40 && phosh_monitor_get_power_save_mode (primary) != PHOSH_MONITOR_POWER_SAVE_MODE_OFF; i++)
+    drain_main_loop_ms (25);
+  g_assert_cmpint (phosh_monitor_get_power_save_mode (primary), ==, PHOSH_MONITOR_POWER_SAVE_MODE_OFF);
+  g_object_get (ss, "active", &active, NULL);
+  g_assert_true (active);
+
+  /* Unblank without wl_seat input (e.g. DisplayConfig PowerSaveMode=0 / ScreenSaver.SetActive(false)) */
+  phosh_shell_enable_power_save (shell, FALSE);
+  for (int i = 0; i < 40 && phosh_monitor_get_power_save_mode (primary) != PHOSH_MONITOR_POWER_SAVE_MODE_ON; i++)
+    drain_main_loop_ms (25);
+  g_assert_cmpint (phosh_monitor_get_power_save_mode (primary), ==, PHOSH_MONITOR_POWER_SAVE_MODE_ON);
+  g_object_get (ss, "active", &active, NULL);
+  g_assert_false (active);
+
+  /* Idle watch must re-arm on unblank and fire again after the interval */
+  for (int i = 0; i < 80 && tracker.fired_count < 2; i++)
+    drain_main_loop_ms (25);
+  g_assert_cmpuint (tracker.fired_count, ==, 2);
+
+  phosh_idle_dbus_idle_monitor_call_remove_watch (
+    proxy, tracker.watch_id, NULL, on_remove_idle_watch_done, &tracker);
+  for (int i = 0; i < 80 && !tracker.remove_done; i++)
+    drain_main_loop_ms (25);
+  g_assert_true (tracker.remove_done);
+
+  g_log_set_always_fatal (flags);
+
+  g_assert_finalize_object (shell);
+  drain_main_loop_ms (20);
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -376,6 +538,12 @@ main (int argc, char *argv[])
               NULL,
               compositor_setup,
               test_power_button_wake_and_long_press,
+              compositor_teardown);
+  g_test_add ("/phosh/screen-saver-manager/idle-timers-reset-on-unblank",
+              PhoshTestCompositorFixture,
+              NULL,
+              compositor_setup,
+              test_idle_timers_reset_on_unblank,
               compositor_teardown);
 
   return g_test_run ();
