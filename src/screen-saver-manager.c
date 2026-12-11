@@ -311,7 +311,7 @@ phosh_screen_saver_manager_get_property (GObject    *object,
     g_value_set_int (value, self->lock_delay);
     break;
   case PROP_ACTIVE:
-    self->active = g_value_get_boolean (value);
+    g_value_set_boolean (value, self->active);
     break;
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
@@ -855,6 +855,8 @@ on_primary_monitor_power_mode_changed (PhoshScreenSaverManager *self,
     self->active = active;
     g_object_notify_by_pspec(G_OBJECT (self), props[PROP_ACTIVE]);
     notify_active_changed (self);
+    if (!active)
+      phosh_idle_manager_reset_timers (phosh_idle_manager_get_default ());
   }
 
   if (active) {

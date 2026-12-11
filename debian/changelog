@@ -1,3 +1,14 @@
+deck (0.59.0-1omnipha9) trixie; urgency=medium
+
+  * Reset ext_idle_notification_v1 timers when PhoshScreenSaverManager
+    transitions from active to inactive so non-input unblanks do not
+    leave idle blanking stuck, and fix PROP_ACTIVE get_property()
+    (refs omnipha/deck#29).
+  * Add regression test in test-screen-saver-manager covering idle
+    watch re-arming across blank/unblank cycles without wl_seat input.
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Fri, 11 Dec 2026 00:45:00 +0000
+
 deck (0.59.0-1omnipha8) trixie; urgency=medium
 
   * Wake powered-off outputs and re-enable disabled zwlr_output_manager_v1

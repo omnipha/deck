@@ -379,6 +379,8 @@ phosh_idle_manager_reset_timers (PhoshIdleManager *self)
   struct ext_idle_notifier_v1 *idle_manager = phosh_wayland_get_ext_idle_notifier_v1 (wl);
 
   g_return_if_fail (PHOSH_IS_IDLE_MANAGER (self));
+  if (!idle_manager)
+    return;
 
   g_debug ("Resetting idle timers");
 
