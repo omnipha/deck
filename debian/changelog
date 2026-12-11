@@ -1,3 +1,15 @@
+deck (0.59.0-1omnipha10) trixie; urgency=medium
+
+  * Allow firmware/platform/raw backlight fallback in
+    phosh_udev_manager_find_backlight() for Unknown-* connectors
+    (simpledrm/ofdrm panels such as p3s/mb011 Unknown-1) so
+    HasBrightnessControl and the quick-settings brightness slider
+    appear (omnipha/deck#33).
+  * Add unit test in tests/test-udev-manager.c covering Unknown-1 vs
+    DSI-1 parity and external/virtual connector isolation.
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Fri, 11 Dec 2026 13:10:00 +0000
+
 deck (0.59.0-1omnipha9) trixie; urgency=medium
 
   * Reset ext_idle_notification_v1 timers when PhoshScreenSaverManager

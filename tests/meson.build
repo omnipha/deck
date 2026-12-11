@@ -141,6 +141,7 @@ tests_unit = [
   'status-icon',
   'status-icons-box',
   'timestamp-label',
+  'udev-manager',
   'util',
   'wall-clock',
 ]

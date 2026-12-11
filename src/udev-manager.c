@@ -189,8 +189,10 @@ phosh_udev_manager_find_backlight (PhoshUdevManager *self, const char *connector
   PhoshMonitorConnectorType connector_type;
   GUdevDevice *device;
   gboolean is_builtin;
+  gboolean allow_fallback;
 
   g_return_val_if_fail (PHOSH_IS_UDEV_MANAGER (self), NULL);
+  g_return_val_if_fail (connector_name != NULL, NULL);
 
   connector_type = phosh_monitor_connector_type_from_name (connector_name);
   is_builtin = phosh_monitor_connector_is_builtin (connector_type);
@@ -198,12 +200,15 @@ phosh_udev_manager_find_backlight (PhoshUdevManager *self, const char *connector
   if (phosh_shell_get_debug_flags () & PHOSH_SHELL_DEBUG_FLAG_FAKE_BUILTIN)
     is_builtin = TRUE;
 
+  /* simpledrm/ofdrm panels expose Unknown-* connectors while backlight lives on platform */
+  allow_fallback = is_builtin || g_str_has_prefix (connector_name, "Unknown-");
+
   devices = g_udev_client_query_by_subsystem (self->udev_client, BACKLIGHT_SUBSYSTEM);
   if (!devices)
     return NULL;
 
   /* Prefer the types firmware -> platform -> raw (see g-s-d < 49) */
-  if (is_builtin) {
+  if (allow_fallback) {
     device = phosh_backlight_sysfs_udev_get_type (devices, "firmware");
     if (device)
       return device;
@@ -217,7 +222,7 @@ phosh_udev_manager_find_backlight (PhoshUdevManager *self, const char *connector
   if (device)
     return device;
 
-  if (is_builtin)
+  if (allow_fallback)
     device = phosh_backlight_sysfs_udev_get_type (devices, "raw");
 
   return device;
