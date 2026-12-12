@@ -184,6 +184,25 @@ stop_pos_poller (PhoshMediaPlayer *self)
 }
 
 
+gboolean
+phosh_media_player_is_disconnect_error (const GError *err)
+{
+  if (!err || err->domain != G_DBUS_ERROR)
+    return FALSE;
+
+  switch (err->code) {
+  case G_DBUS_ERROR_NO_REPLY:
+  case G_DBUS_ERROR_SERVICE_UNKNOWN:
+  case G_DBUS_ERROR_NAME_HAS_NO_OWNER:
+  case G_DBUS_ERROR_UNKNOWN_METHOD:
+  case G_DBUS_ERROR_UNKNOWN_OBJECT:
+    return TRUE;
+  default:
+    return FALSE;
+  }
+}
+
+
 static void
 on_poll_position_done (GObject *source_object, GAsyncResult *res, gpointer user_data)
 {
@@ -209,7 +228,11 @@ on_poll_position_done (GObject *source_object, GAsyncResult *res, gpointer user_
     priv->track_position = g_variant_get_int64 (var2);
     g_debug ("MPRIS Position: %" G_GINT64_FORMAT, priv->track_position);
   } else {
-    g_warning ("Could not get Position from MPRIS player, hiding box_pos_len: %s", err->message);
+    if (phosh_media_player_is_disconnect_error (err)) {
+      g_debug ("MPRIS player gone while polling Position, hiding box_pos_len: %s", err->message);
+    } else {
+      g_warning ("Could not get Position from MPRIS player, hiding box_pos_len: %s", err->message);
+    }
     priv->track_position = -1;
     gtk_widget_set_visible (priv->box_pos_len, FALSE);
     stop_pos_poller (self);
