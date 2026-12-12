@@ -221,6 +221,8 @@ screencopy_frames_dispose (ScreencopyFrames *frames)
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (ScreencopyFrames, screencopy_frames_dispose);
 
 
+static void maybe_screencopy_done (PhoshScreenshotManager *self);
+
 static void
 screencopy_frame_handle_buffer (void                            *data,
                                 struct zwlr_screencopy_frame_v1 *frame,
@@ -233,7 +235,13 @@ screencopy_frame_handle_buffer (void                            *data,
 
   g_debug ("Handling buffer %dx%d for %s", width, height, screencopy_frame->monitor->name);
   screencopy_frame->buffer = phosh_wl_buffer_new (format, width, height, stride);
-  g_return_if_fail (screencopy_frame->buffer);
+  if (!screencopy_frame->buffer) {
+    g_warning ("Failed to create wl_buffer for '%s'",
+               screencopy_frame->monitor ? screencopy_frame->monitor->name : "<unknown>");
+    screencopy_frame->state = FRAME_STATE_FAILURE;
+    maybe_screencopy_done (screencopy_frame->manager);
+    return;
+  }
 
   zwlr_screencopy_frame_v1_copy (frame, screencopy_frame->buffer->wl_buffer);
 }
@@ -297,7 +305,7 @@ screenshot_done (PhoshScreenshotManager *self, gboolean success)
   }
 
   /* Internal screenshot */
-  if (self->frames->filename) {
+  if (self->frames->filename || !success) {
     PhoshShell *shell = phosh_shell_get_default ();
     g_autoptr (GIcon) icon = g_themed_icon_new ("screenshot-portrait-symbolic");
     g_autoptr (PhoshShellNotification) noti = NULL;
@@ -346,7 +354,7 @@ screenshot_done (PhoshScreenshotManager *self, gboolean success)
     g_clear_pointer (&self->frames->filename, g_free);
   }
 
-  if (!self->frames->filename && !self->frames->copy_to_clipboard)
+  if (!success || (!self->frames->filename && !self->frames->copy_to_clipboard))
     g_clear_pointer (&self->frames, screencopy_frames_dispose);
 }
 
@@ -825,10 +833,7 @@ maybe_screencopy_done (PhoshScreenshotManager *self)
 
   /* With a failure no need to merge pixbufs */
   if (failed) {
-    phosh_dbus_screenshot_complete_screenshot (PHOSH_DBUS_SCREENSHOT (self),
-                                               self->frames->invocation,
-                                               FALSE,
-                                               self->frames->filename ?: "");
+    screenshot_done (self, FALSE);
     return;
   }
 
@@ -1055,7 +1060,10 @@ phosh_screenshot_manager_do_screenshot (PhoshScreenshotManager *self,
   }
   frames->num_outputs = num_outputs;
 
-  g_return_val_if_fail (max_scale > 0.0, FALSE);
+  if (num_outputs == 0 || max_scale <= 0.0) {
+    g_debug ("No matching outputs for screenshot");
+    return FALSE;
+  }
   frames->max_scale = max_scale;
 
   if (area)
@@ -1466,9 +1474,12 @@ phosh_screenshot_manager_take_screenshot (PhoshScreenshotManager *self,
   gboolean ret;
 
   ret = phosh_screenshot_manager_do_screenshot (self, area, include_cursor);
+  if (!ret)
+    return FALSE;
+
   self->frames->copy_to_clipboard = copy_to_clipboard;
 
-  return ret;
+  return TRUE;
 }
 
 
