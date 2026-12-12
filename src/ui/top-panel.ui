@@ -326,6 +326,7 @@
                               <object class="PhoshBatteryInfo" id="batteryinfo">
                                 <property name="visible">1</property>
                                 <property name="pixel-size">16</property>
+                                <property name="priority">20</property>
                               </object>
                             </child>
                           </object>
