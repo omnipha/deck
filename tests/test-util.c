@@ -151,11 +151,14 @@ test_phosh_util_settings_panel_ui_actions (void)
     const char *prop_prefix;
   } cases[] = {
     { "/mobi/phosh/ui/audio-settings.ui", "sound", "action" },
+    { "/mobi/phosh/ui/brightness-settings.ui", "power", "action" },
     { "/mobi/phosh/ui/wifi-status-page.ui", "wifi", "action" },
     { "/mobi/phosh/ui/bt-status-page.ui", "bluetooth", "action" },
     { "/mobi/phosh/ui/quick-settings.ui", "wwan", "long-press-action" },
     { "/mobi/phosh/ui/quick-settings.ui", "wifi", "long-press-action" },
     { "/mobi/phosh/ui/quick-settings.ui", "bluetooth", "long-press-action" },
+    { "/mobi/phosh/ui/quick-settings.ui", "power", "long-press-action" },
+    { "/mobi/phosh/ui/quick-settings.ui", "display", "long-press-action" },
     { "/mobi/phosh/ui/quick-settings.ui", "network", "long-press-action" },
   };
 
@@ -163,7 +166,8 @@ test_phosh_util_settings_panel_ui_actions (void)
     g_autoptr (GBytes) bytes = NULL;
     g_autoptr (GError) error = NULL;
     g_autofree char *expected = NULL;
-    g_autofree char *forbidden = NULL;
+    g_autofree char *forbidden_mobile = NULL;
+    g_autofree char *forbidden_empty_subpage = NULL;
     const char *xml;
 
     bytes = g_resources_lookup_data (cases[i].resource, G_RESOURCE_LOOKUP_FLAGS_NONE, &error);
@@ -172,14 +176,17 @@ test_phosh_util_settings_panel_ui_actions (void)
     g_assert_nonnull (xml);
 
     expected = g_strdup_printf ("<property name=\"%s-name\">panel.launch-panel</property>"
-                                "<property name=\"%s-target\">(\"%s\"",
+                                "<property name=\"%s-target\">(\"%s\", @av [])</property>",
                                 cases[i].prop_prefix, cases[i].prop_prefix, cases[i].panel);
-    forbidden = g_strdup_printf ("<property name=\"%s-name\">panel.launch-mobile-panel</property>"
-                                 "<property name=\"%s-target\">(\"%s\"",
-                                 cases[i].prop_prefix, cases[i].prop_prefix, cases[i].panel);
+    forbidden_mobile = g_strdup_printf ("<property name=\"%s-name\">panel.launch-mobile-panel</property>"
+                                        "<property name=\"%s-target\">(\"%s\"",
+                                        cases[i].prop_prefix, cases[i].prop_prefix, cases[i].panel);
+    forbidden_empty_subpage = g_strdup_printf ("<property name=\"%s-target\">(\"%s\", [&lt;\"\"&gt;])</property>",
+                                               cases[i].prop_prefix, cases[i].panel);
 
     g_assert_nonnull (strstr (xml, expected));
-    g_assert_null (strstr (xml, forbidden));
+    g_assert_null (strstr (xml, forbidden_mobile));
+    g_assert_null (strstr (xml, forbidden_empty_subpage));
   }
 }
 
