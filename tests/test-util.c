@@ -142,6 +142,48 @@ test_phosh_util_calculate_supported_mode_scales_fractional (void)
 }
 
 
+static void
+test_phosh_util_settings_panel_ui_actions (void)
+{
+  const struct {
+    const char *resource;
+    const char *panel;
+    const char *prop_prefix;
+  } cases[] = {
+    { "/mobi/phosh/ui/audio-settings.ui", "sound", "action" },
+    { "/mobi/phosh/ui/wifi-status-page.ui", "wifi", "action" },
+    { "/mobi/phosh/ui/bt-status-page.ui", "bluetooth", "action" },
+    { "/mobi/phosh/ui/quick-settings.ui", "wwan", "long-press-action" },
+    { "/mobi/phosh/ui/quick-settings.ui", "wifi", "long-press-action" },
+    { "/mobi/phosh/ui/quick-settings.ui", "bluetooth", "long-press-action" },
+    { "/mobi/phosh/ui/quick-settings.ui", "network", "long-press-action" },
+  };
+
+  for (gsize i = 0; i < G_N_ELEMENTS (cases); i++) {
+    g_autoptr (GBytes) bytes = NULL;
+    g_autoptr (GError) error = NULL;
+    g_autofree char *expected = NULL;
+    g_autofree char *forbidden = NULL;
+    const char *xml;
+
+    bytes = g_resources_lookup_data (cases[i].resource, G_RESOURCE_LOOKUP_FLAGS_NONE, &error);
+    g_assert_no_error (error);
+    xml = g_bytes_get_data (bytes, NULL);
+    g_assert_nonnull (xml);
+
+    expected = g_strdup_printf ("<property name=\"%s-name\">panel.launch-panel</property>"
+                                "<property name=\"%s-target\">(\"%s\"",
+                                cases[i].prop_prefix, cases[i].prop_prefix, cases[i].panel);
+    forbidden = g_strdup_printf ("<property name=\"%s-name\">panel.launch-mobile-panel</property>"
+                                 "<property name=\"%s-target\">(\"%s\"",
+                                 cases[i].prop_prefix, cases[i].prop_prefix, cases[i].panel);
+
+    g_assert_nonnull (strstr (xml, expected));
+    g_assert_null (strstr (xml, forbidden));
+  }
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -153,6 +195,8 @@ main (int argc, char *argv[])
                    test_phosh_util_calculate_supported_mode_scales_integer);
   g_test_add_func ("/phosh/util/scale/fractional",
                    test_phosh_util_calculate_supported_mode_scales_fractional);
+  g_test_add_func ("/phosh/util/settings-panel-ui-actions",
+                   test_phosh_util_settings_panel_ui_actions);
 
   return g_test_run ();
 }
