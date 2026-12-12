@@ -40,5 +40,6 @@ void                    phosh_media_player_set_player            (PhoshMediaPlay
 gboolean                phosh_media_player_get_is_playable       (PhoshMediaPlayer *self);
 PhoshMediaPlayerStatus  phosh_media_player_get_status            (PhoshMediaPlayer *self);
 void                    phosh_media_player_toggle_play_pause     (PhoshMediaPlayer *self);
+gboolean                phosh_media_player_is_disconnect_error   (const GError     *err);
 
 G_END_DECLS
