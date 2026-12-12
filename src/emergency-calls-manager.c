@@ -22,6 +22,9 @@
 
 #define EMERGENCY_CALLS_SETTINGS "mobi.phosh.shell.emergency-calls"
 
+#define EMERGENCY_CALLS_RETRY_INTERVAL_MS 250
+#define EMERGENCY_CALLS_MAX_RETRIES       10
+
 /**
  * PhoshEmergencyCallsManager:
  * @dbus_proxy: The DBus proxy object used for interacting with the emergency calls API.
@@ -65,6 +68,8 @@ struct _PhoshEmergencyCallsManager {
   PhoshEmergencyMenu  *dialog;
   GSettings           *settings;
   gboolean             enabled;
+  guint                retry_id;
+  guint                retry_count;
 };
 G_DEFINE_TYPE (PhoshEmergencyCallsManager, phosh_emergency_calls_manager, PHOSH_TYPE_MANAGER);
 
@@ -127,6 +132,37 @@ on_emergency_menu_activated (GSimpleAction *action, GVariant *param, gpointer da
 }
 
 
+static void phosh_emergency_calls_manager_update (PhoshEmergencyCallsManager *self);
+
+
+static void
+clear_update_retry (PhoshEmergencyCallsManager *self)
+{
+  g_clear_handle_id (&self->retry_id, g_source_remove);
+  self->retry_count = 0;
+}
+
+
+static gboolean
+on_update_retry (gpointer user_data)
+{
+  PhoshEmergencyCallsManager *self = PHOSH_EMERGENCY_CALLS_MANAGER (user_data);
+
+  self->retry_id = 0;
+  phosh_emergency_calls_manager_update (self);
+  return G_SOURCE_REMOVE;
+}
+
+
+static gboolean
+is_calls_object_unready_error (const GError *err)
+{
+  return g_error_matches (err, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD) ||
+         g_error_matches (err, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_OBJECT) ||
+         g_error_matches (err, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_INTERFACE);
+}
+
+
 /**
  * on_update_finish:
  *
@@ -148,17 +184,39 @@ on_update_finish (GObject *source_object, GAsyncResult *res, gpointer user_data)
                                                                            res,
                                                                            &err);
   if (success == FALSE) {
+    g_autofree char *name_owner = NULL;
+
+    /* Return right away on cancel as the manager is already gone */
+    if (g_error_matches (err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+      return;
+
+    g_return_if_fail (PHOSH_IS_EMERGENCY_CALLS_MANAGER (self));
+    name_owner = g_dbus_proxy_get_name_owner (G_DBUS_PROXY (proxy));
+    /* Calls can claim org.gnome.Calls before exporting /org/gnome/Calls */
+    if (is_calls_object_unready_error (err) &&
+        name_owner &&
+        self->retry_count < EMERGENCY_CALLS_MAX_RETRIES) {
+      self->retry_count++;
+      g_debug ("Emergency calls interface not ready yet (%u/%u): %s",
+               self->retry_count,
+               EMERGENCY_CALLS_MAX_RETRIES,
+               err->message);
+      if (!self->retry_id)
+        self->retry_id = g_timeout_add (EMERGENCY_CALLS_RETRY_INTERVAL_MS,
+                                        on_update_retry,
+                                        self);
+      goto out;
+    }
+
     if (g_error_matches (err, G_DBUS_ERROR, G_DBUS_ERROR_SERVICE_UNKNOWN)) {
       g_debug ("Emergency calls service unavailable: %s", err->message);
       goto out;
     }
-    if (phosh_async_error_warn (err, "Failed to get emergency contacts")) {
-      /* Return right away on cancel as the manager is already gone */
-      return;
-    }
+    phosh_async_error_warn (err, "Failed to get emergency contacts");
     goto out;
   }
   g_return_if_fail (PHOSH_IS_EMERGENCY_CALLS_MANAGER (self));
+  clear_update_retry (self);
 
   g_list_store_remove_all (self->emergency_contacts);
 #define CONTACT_FORMAT "(&s&si@a{sv})"
@@ -267,6 +325,7 @@ on_emergency_numbers_changed (PhoshEmergencyCallsManager *self)
 {
   g_return_if_fail (PHOSH_IS_EMERGENCY_CALLS_MANAGER (self));
 
+  clear_update_retry (self);
   phosh_emergency_calls_manager_update (self);
 }
 
@@ -277,6 +336,7 @@ on_name_owner_changed (PhoshEmergencyCallsManager *self)
 
   g_return_if_fail (PHOSH_IS_EMERGENCY_CALLS_MANAGER (self));
 
+  clear_update_retry (self);
   name_owner = g_dbus_proxy_get_name_owner (G_DBUS_PROXY (self->dbus_proxy));
   if (name_owner)
     phosh_emergency_calls_manager_update (self);
@@ -342,6 +402,7 @@ emergency_calls_manager_dispose (GObject *object)
   g_action_map_remove_action (G_ACTION_MAP (phosh_shell_get_default ()),
                               "emergency.toggle-menu");
 
+  clear_update_retry (self);
   g_cancellable_cancel (self->cancel);
   g_clear_object (&self->cancel);
   g_clear_object (&self->dbus_proxy);
