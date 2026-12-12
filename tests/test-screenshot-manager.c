@@ -75,6 +75,37 @@ test_phosh_screenshot_png (PhoshTestFullShellFixture *fixture, gconstpointer unu
   g_assert_false (success2);
 
   g_assert_cmpint (unlink (path), ==, 0);
+
+  /* Out-of-bounds area fails cleanly without wedging subsequent screenshots */
+  success1 = phosh_dbus_screenshot_call_screenshot_area_sync (proxy,
+                                                              100000,
+                                                              100000,
+                                                              100,
+                                                              100,
+                                                              FALSE,
+                                                              path,
+                                                              &success2,
+                                                              &used_name,
+                                                              NULL,
+                                                              &err);
+  g_assert_no_error (err);
+  g_assert_true (success1);
+  g_assert_false (success2);
+  g_clear_pointer (&used_name, g_free);
+
+  success1 = phosh_dbus_screenshot_call_screenshot_sync (proxy,
+                                                         FALSE,
+                                                         FALSE,
+                                                         path,
+                                                         &success2,
+                                                         &used_name,
+                                                         NULL,
+                                                         &err);
+  g_assert_no_error (err);
+  g_assert_true (success1);
+  g_assert_true (success2);
+  g_assert_true (g_file_test (used_name, G_FILE_TEST_EXISTS));
+  g_assert_cmpint (unlink (path), ==, 0);
 }
 
 
