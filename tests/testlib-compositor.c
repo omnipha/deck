@@ -24,8 +24,7 @@ phosh_test_compositor_setup (PhoshTestCompositorFixture *fixture, gconstpointer 
   fixture->tmpdir = g_dir_make_tmp ("phosh-test-comp.XXXXXX", &err);
   g_assert_no_error (err);
 
-  fixture->bus = g_test_dbus_new (G_TEST_DBUS_NONE);
-  g_test_dbus_up (fixture->bus);
+  fixture->bus = phosh_test_dbus_setup ();
 
   g_setenv ("NO_AT_BRIDGE", "1", TRUE);
   g_setenv ("XDG_RUNTIME_DIR", fixture->tmpdir, TRUE);
@@ -43,8 +42,7 @@ phosh_test_compositor_teardown (PhoshTestCompositorFixture *fixture, gconstpoint
     g_main_context_iteration (NULL, FALSE);
 
   g_clear_pointer (&fixture->state, phosh_test_compositor_free);
-  g_test_dbus_down (fixture->bus);
-  g_clear_object (&fixture->bus);
+  g_clear_pointer (&fixture->bus, phosh_test_dbus_teardown);
 
   phosh_test_remove_tree (file);
   g_clear_pointer (&fixture->tmpdir, g_free);

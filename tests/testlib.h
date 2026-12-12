@@ -38,5 +38,7 @@ void                      phosh_test_keyboard_press_timeout (struct zwp_virtual_
                                                              guint                           key,
                                                              guint                           sleep);
 void                      phosh_test_remove_tree (GFile *file);
+GTestDBus                *phosh_test_dbus_setup (void);
+void                      phosh_test_dbus_teardown (GTestDBus *bus);
 
 G_END_DECLS

@@ -143,9 +143,7 @@ phosh_test_full_shell_setup (PhoshTestFullShellFixture *fixture, gconstpointer d
   const PhoshTestFullShellFixtureCfg *cfg = data;
   g_autoptr (GError) err = NULL;
 
-  fixture->bus = g_test_dbus_new (G_TEST_DBUS_NONE);
-
-  g_test_dbus_up (fixture->bus);
+  fixture->bus = phosh_test_dbus_setup ();
 
   g_setenv ("NO_AT_BRIDGE", "1", TRUE);
 
@@ -181,7 +179,7 @@ phosh_test_full_shell_teardown (PhoshTestFullShellFixture *fixture, gconstpointe
   g_thread_join (fixture->comp_and_shell);
   g_async_queue_unref (fixture->queue);
 
-  g_test_dbus_down (fixture->bus);
+  g_clear_pointer (&fixture->bus, phosh_test_dbus_teardown);
 
   signal (SIGTRAP, SIG_DFL);
 

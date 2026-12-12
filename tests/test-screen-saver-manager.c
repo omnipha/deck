@@ -189,8 +189,7 @@ compositor_setup (PhoshTestCompositorFixture *fixture, gconstpointer unused)
   fixture->tmpdir = g_dir_make_tmp ("phosh-test-comp.XXXXXX", &err);
   g_assert_no_error (err);
 
-  fixture->bus = g_test_dbus_new (G_TEST_DBUS_NONE);
-  g_test_dbus_up (fixture->bus);
+  fixture->bus = phosh_test_dbus_setup ();
 
   g_setenv ("NO_AT_BRIDGE", "1", TRUE);
   g_setenv ("XDG_RUNTIME_DIR", fixture->tmpdir, TRUE);
