@@ -341,7 +341,8 @@ test_power_button_wake_and_long_press (PhoshTestCompositorFixture *fixture,
 
   activate_power_button (kbe, TRUE);
   activate_power_button (kbe, FALSE);
-  for (int i = 0; i < 60 && phosh_monitor_manager_get_num_monitors (mm) == 0; i++)
+  for (int i = 0; i < 60 && (phosh_monitor_manager_get_num_monitors (mm) == 0 ||
+                              phosh_shell_get_primary_monitor (shell) == NULL); i++)
     drain_main_loop_ms (25);
   g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, 1);
   primary = phosh_shell_get_primary_monitor (shell);
