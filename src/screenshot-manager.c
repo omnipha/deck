@@ -21,6 +21,7 @@
 
 #include <gmobile.h>
 
+#include <errno.h>
 #include <gio/gunixinputstream.h>
 
 #define BUS_NAME "org.gnome.Shell.Screenshot"
@@ -370,18 +371,24 @@ update_recent_files (PhoshScreenshotManager *self)
   g_return_if_fail (self->frames->filename);
 
   if (!g_bookmark_file_load_from_file (bookmarks, recent, &err)) {
-    if (!g_error_matches (err, G_IO_ERROR, G_IO_ERROR_NOT_FOUND)) {
-      g_warning ("Failed to open bookarks %s: %s", recent, err->message);
+    if (!g_error_matches (err, G_FILE_ERROR, G_FILE_ERROR_NOENT)) {
+      g_warning ("Failed to open bookmarks %s: %s", recent, err->message);
       return;
     }
+    g_clear_error (&err);
   }
 
   uri = g_filename_to_uri (self->frames->filename, NULL, &err);
   if (!uri) {
-    g_warning ("Failed to create bookmark uri for '%s': %s", uri, err->message);
+    g_warning ("Failed to create bookmark uri for '%s': %s", self->frames->filename, err->message);
     return;
   }
   g_bookmark_file_add_application (bookmarks, uri, "Phosh", "gio open %u");
+
+  if (g_mkdir_with_parents (g_get_user_data_dir (), 0700) != 0) {
+    g_warning ("Failed to create user data directory %s: %s", g_get_user_data_dir (), g_strerror (errno));
+    return;
+  }
 
   if (!g_bookmark_file_to_file (bookmarks, recent, &err)) {
     g_warning ("Failed to save bookmarks %s: %s", recent, err->message);

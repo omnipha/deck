@@ -16,6 +16,24 @@
 
 #define POP_TIMEOUT 50000000
 
+typedef struct {
+  GAsyncQueue *done;
+  gboolean ret;
+} TakeScreenshotData;
+
+
+static gboolean
+take_screenshot_on_shell_thread (gpointer user_data)
+{
+  TakeScreenshotData *data = user_data;
+  PhoshScreenshotManager *mgr = phosh_shell_get_screenshot_manager (phosh_shell_get_default ());
+
+  data->ret = phosh_screenshot_manager_take_screenshot (mgr, NULL, NULL, FALSE, FALSE);
+  g_async_queue_push (data->done, GINT_TO_POINTER (1));
+  return G_SOURCE_REMOVE;
+}
+
+
 static void
 test_phosh_screenshot_png (PhoshTestFullShellFixture *fixture, gconstpointer unused)
 {
@@ -106,6 +124,38 @@ test_phosh_screenshot_png (PhoshTestFullShellFixture *fixture, gconstpointer unu
   g_assert_true (success2);
   g_assert_true (g_file_test (used_name, G_FILE_TEST_EXISTS));
   g_assert_cmpint (unlink (path), ==, 0);
+
+  /* Internal capture creates XDG_DATA_HOME/recently-used.xbel when absent */
+  {
+    g_autofree char *recent = g_build_filename (g_get_user_data_dir (), "recently-used.xbel", NULL);
+    g_auto (GStrv) uris = NULL;
+    gsize n_uris = 0;
+    g_autofree char *saved_path = NULL;
+    g_autoptr (GBookmarkFile) bookmarks = g_bookmark_file_new ();
+    TakeScreenshotData data = {
+      .done = g_async_queue_new (),
+      .ret = FALSE,
+    };
+    gint64 deadline = g_get_monotonic_time () + 5 * G_USEC_PER_SEC;
+
+    unlink (recent);
+    g_idle_add (take_screenshot_on_shell_thread, &data);
+    g_assert_nonnull (g_async_queue_timeout_pop (data.done, POP_TIMEOUT));
+    g_async_queue_unref (data.done);
+    g_assert_true (data.ret);
+    while (!g_file_test (recent, G_FILE_TEST_EXISTS) && g_get_monotonic_time () < deadline)
+      g_usleep (20000);
+    g_assert_true (g_file_test (recent, G_FILE_TEST_EXISTS));
+    g_assert_true (g_bookmark_file_load_from_file (bookmarks, recent, &err));
+    g_assert_no_error (err);
+    uris = g_bookmark_file_get_uris (bookmarks, &n_uris);
+    g_assert_cmpuint (n_uris, ==, 1);
+    saved_path = g_filename_from_uri (uris[0], NULL, &err);
+    g_assert_no_error (err);
+    g_assert_true (g_file_test (saved_path, G_FILE_TEST_EXISTS));
+    g_assert_cmpint (unlink (saved_path), ==, 0);
+    g_assert_cmpint (unlink (recent), ==, 0);
+  }
 }
 
 
@@ -114,6 +164,15 @@ main (int argc, char *argv[])
 {
   g_autoptr (PhoshTestFullShellFixtureCfg) cfg = NULL;
 
+  g_autofree char *env_dir = g_build_filename (TEST_OUTPUT_DIR, "test_phosh_screenshot_env", NULL);
+  g_autofree char *data_dir = g_build_filename (env_dir, "data", NULL);
+  g_autofree char *cache_dir = g_build_filename (env_dir, "cache", NULL);
+  g_autofree char *config_dir = g_build_filename (env_dir, "config", NULL);
+
+  g_setenv ("HOME", env_dir, TRUE);
+  g_setenv ("XDG_DATA_HOME", data_dir, TRUE);
+  g_setenv ("XDG_CACHE_HOME", cache_dir, TRUE);
+  g_setenv ("XDG_CONFIG_HOME", config_dir, TRUE);
   g_test_init (&argc, &argv, NULL);
 
   cfg = phosh_test_full_shell_fixture_cfg_new ("phosh-screenshot-manager");
