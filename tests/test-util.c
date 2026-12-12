@@ -127,6 +127,18 @@ test_phosh_util_calculate_supported_mode_scales_fractional (void)
   /* ... */
   g_assert_true (G_APPROX_VALUE (scales[11], 3.75, FLT_EPSILON));
   g_assert_true (G_APPROX_VALUE (scales[12], 4.0, FLT_EPSILON));
+
+  /* Portrait panel where height is not divisible by 3 (e.g. 1440x3040) */
+  g_clear_pointer (&scales, g_free);
+  scales = phosh_util_calculate_supported_mode_scales (1440,
+                                                       3040,
+                                                       &num,
+                                                       TRUE);
+  g_assert_cmpint (num, ==, 13);
+  g_assert_true (G_APPROX_VALUE (scales[0], 1.0, FLT_EPSILON));
+  g_assert_true (G_APPROX_VALUE (scales[4], 2.0, FLT_EPSILON));
+  g_assert_true (G_APPROX_VALUE (scales[8], 3.0, FLT_EPSILON));
+  g_assert_true (G_APPROX_VALUE (scales[12], 4.0, FLT_EPSILON));
 }
 
 
