@@ -164,6 +164,7 @@ tests_phoc = [
 
 tests_manager = [
   ['calls-manager', true],
+  ['emergency-calls-manager', true],
   ['gtk-mount-manager', true],
   ['idle-manager', true],
   ['lockscreen', true],
