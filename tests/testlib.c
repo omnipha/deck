@@ -16,6 +16,7 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
+#include <stdlib.h>
 #include <stdint.h>
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -489,4 +490,63 @@ phosh_test_remove_tree (GFile *file)
 
   g_assert_true (g_file_delete (file, NULL, &err));
   g_assert_no_error (err);
+}
+
+
+static GTestDBus *isolated_system_bus;
+
+
+static void
+cleanup_isolated_system_bus (void)
+{
+  if (isolated_system_bus) {
+    g_test_dbus_down (isolated_system_bus);
+    g_clear_object (&isolated_system_bus);
+  }
+}
+
+
+/**
+ * phosh_test_dbus_setup:
+ *
+ * Ensures `DBUS_SYSTEM_BUS_ADDRESS` points to a private process-wide `GTestDBus`
+ * so tests do not hit live host system services (e.g. iio-sensor-proxy, polkitd),
+ * then starts and returns an isolated per-test session `GTestDBus`.
+ *
+ * Returns:(transfer full): The per-test session `GTestDBus`.
+ */
+GTestDBus *
+phosh_test_dbus_setup (void)
+{
+  GTestDBus *session_bus;
+
+  if (isolated_system_bus == NULL) {
+    const char *addr;
+
+    isolated_system_bus = g_test_dbus_new (G_TEST_DBUS_NONE);
+    g_test_dbus_up (isolated_system_bus);
+    addr = g_test_dbus_get_bus_address (isolated_system_bus);
+    g_setenv ("DBUS_SYSTEM_BUS_ADDRESS", addr, TRUE);
+    atexit (cleanup_isolated_system_bus);
+  }
+
+  session_bus = g_test_dbus_new (G_TEST_DBUS_NONE);
+  g_test_dbus_up (session_bus);
+  return session_bus;
+}
+
+
+/**
+ * phosh_test_dbus_teardown:
+ * @bus: A session `GTestDBus` returned by phosh_test_dbus_setup()
+ *
+ * Stops and releases @bus.
+ */
+void
+phosh_test_dbus_teardown (GTestDBus *bus)
+{
+  g_return_if_fail (G_IS_TEST_DBUS (bus));
+
+  g_test_dbus_down (bus);
+  g_object_unref (bus);
 }
