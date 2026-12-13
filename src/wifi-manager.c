@@ -14,6 +14,15 @@
 
 #include <NetworkManager.h>
 
+#include <errno.h>
+#include <linux/genetlink.h>
+#include <linux/netlink.h>
+#include <linux/nl80211.h>
+#include <net/if.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+
 /**
  * PhoshWifiManager:
  *
@@ -71,6 +80,11 @@ struct _PhoshWifiManager {
   NMDeviceWifi       *dev;
   /* The list of available Wi-Fi networks */
   GListStore         *networks; /* (element-type: PhoshWifiNetwork) */
+
+  /* Fallback state when NetworkManager is not running */
+  guint               nl_poll_id;
+  guint8              nl_strength;
+  gboolean            nl_associated;
 };
 G_DEFINE_TYPE (PhoshWifiManager, phosh_wifi_manager, G_TYPE_OBJECT);
 
@@ -112,11 +126,21 @@ check_is_hotspot_master (PhoshWifiManager *self)
   return self->is_hotspot_master;
 }
 
+static gboolean
+use_nl80211_fallback (PhoshWifiManager *self)
+{
+  return !self->nmclient || !nm_client_get_nm_running (self->nmclient);
+}
+
+
 static const char *
 get_icon_name (PhoshWifiManager *self)
 {
   NMActiveConnectionState state;
   guint8 strength;
+
+  if (use_nl80211_fallback (self))
+    return self->icon_name;
 
   if (!self->conn_dev) {
     if (self->enabled && self->present)
@@ -168,6 +192,9 @@ static void
 update_enabled (PhoshWifiManager *self)
 {
   gboolean enabled;
+
+  if (use_nl80211_fallback (self))
+    return;
 
   g_return_if_fail (NM_IS_CLIENT (self->nmclient));
   enabled = nm_client_wireless_get_enabled (self->nmclient) && self->present;
@@ -882,6 +909,9 @@ on_nmclient_wireless_enabled_changed (PhoshWifiManager *self, GParamSpec *pspec,
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
   g_return_if_fail (NM_IS_CLIENT (nmclient));
 
+  if (use_nl80211_fallback (self))
+    return;
+
   update_properties (self);
 
   if (self->ssid != NULL) {
@@ -908,6 +938,9 @@ on_nmclient_active_connections_changed (PhoshWifiManager *self,
 
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
   g_return_if_fail (NM_IS_CLIENT (nmclient));
+
+  if (use_nl80211_fallback (self))
+    return;
 
   conns = nm_client_get_active_connections (nmclient);
 
@@ -987,6 +1020,9 @@ on_nmclient_devices_changed (PhoshWifiManager *self, GParamSpec *pspec, NMClient
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
   g_return_if_fail (NM_IS_CLIENT (nmclient));
 
+  if (use_nl80211_fallback (self))
+    return;
+
   present = self->present;
 
   devs = nm_client_get_devices (nmclient);
@@ -1024,6 +1060,554 @@ on_nmclient_devices_changed (PhoshWifiManager *self, GParamSpec *pspec, NMClient
 }
 
 
+#define NL_FALLBACK_POLL_SECONDS 5
+#define NL_RECV_BUF_U32 4096
+
+typedef struct {
+  const guint8 *data;
+  guint16       len;
+} NlAttrVal;
+
+
+static void
+nl_parse_attrs (const guint8 *data,
+                gsize         len,
+                NlAttrVal    *tb,
+                int           max_type)
+{
+  gsize offset = 0;
+
+  memset (tb, 0, sizeof (*tb) * (max_type + 1));
+
+  while (offset + NLA_HDRLEN <= len) {
+    struct nlattr attr;
+    int type;
+    gsize aligned_len;
+
+    memcpy (&attr, data + offset, sizeof (attr));
+    if (attr.nla_len < NLA_HDRLEN || offset + attr.nla_len > len)
+      break;
+
+    type = attr.nla_type & NLA_TYPE_MASK;
+    if (type <= max_type) {
+      tb[type].data = data + offset + NLA_HDRLEN;
+      tb[type].len = attr.nla_len - NLA_HDRLEN;
+    }
+
+    aligned_len = NLA_ALIGN (attr.nla_len);
+    if (aligned_len == 0)
+      break;
+    offset += aligned_len;
+  }
+}
+
+
+static gboolean
+nl_send_genl_msg (int           fd,
+                  guint16       nlmsg_type,
+                  guint16       nlmsg_flags,
+                  guint32       seq,
+                  guint8        cmd,
+                  guint8        version,
+                  guint16       attr_type,
+                  const void   *attr_data,
+                  gsize         attr_len)
+{
+  guint32 buf32[128];
+  guint8 *buf = (guint8 *) buf32;
+  struct nlmsghdr nlh;
+  struct genlmsghdr genl;
+  gsize total_len;
+  ssize_t sent;
+
+  total_len = NLMSG_HDRLEN + GENL_HDRLEN;
+  if (attr_data && attr_len > 0)
+    total_len += NLA_ALIGN (NLA_HDRLEN + attr_len);
+
+  if (total_len > sizeof (buf32))
+    return FALSE;
+
+  memset (buf, 0, total_len);
+  nlh.nlmsg_len = (guint32) total_len;
+  nlh.nlmsg_type = nlmsg_type;
+  nlh.nlmsg_flags = nlmsg_flags;
+  nlh.nlmsg_seq = seq;
+  nlh.nlmsg_pid = 0;
+  memcpy (buf, &nlh, sizeof (nlh));
+
+  genl.cmd = cmd;
+  genl.version = version;
+  genl.reserved = 0;
+  memcpy (buf + NLMSG_HDRLEN, &genl, sizeof (genl));
+
+  if (attr_data && attr_len > 0) {
+    struct nlattr nla;
+
+    nla.nla_len = (guint16) (NLA_HDRLEN + attr_len);
+    nla.nla_type = attr_type;
+    memcpy (buf + NLMSG_HDRLEN + GENL_HDRLEN, &nla, sizeof (nla));
+    memcpy (buf + NLMSG_HDRLEN + GENL_HDRLEN + NLA_HDRLEN, attr_data, attr_len);
+  }
+
+  sent = send (fd, buf, total_len, 0);
+  return sent == (ssize_t) total_len;
+}
+
+
+static guint16
+nl_get_family_id (int fd, const char *family_name)
+{
+  guint32 buf32[NL_RECV_BUF_U32];
+  guint8 *buf = (guint8 *) buf32;
+  ssize_t n;
+  gsize off = 0;
+
+  if (!nl_send_genl_msg (fd, GENL_ID_CTRL, NLM_F_REQUEST, 1,
+                         CTRL_CMD_GETFAMILY, 1,
+                         CTRL_ATTR_FAMILY_NAME,
+                         family_name, strlen (family_name) + 1)) {
+    return 0;
+  }
+
+  n = recv (fd, buf, sizeof (buf32), 0);
+  if (n < (ssize_t) (NLMSG_HDRLEN + GENL_HDRLEN))
+    return 0;
+
+  while (off + NLMSG_HDRLEN <= (gsize) n) {
+    struct nlmsghdr nlh;
+    gsize aligned_len;
+
+    memcpy (&nlh, buf + off, sizeof (nlh));
+    if (nlh.nlmsg_len < NLMSG_HDRLEN || off + nlh.nlmsg_len > (gsize) n)
+      break;
+
+    if (nlh.nlmsg_type == GENL_ID_CTRL && nlh.nlmsg_len >= NLMSG_HDRLEN + GENL_HDRLEN) {
+      NlAttrVal tb[CTRL_ATTR_MAX + 1];
+
+      nl_parse_attrs (buf + off + NLMSG_HDRLEN + GENL_HDRLEN,
+                      nlh.nlmsg_len - NLMSG_HDRLEN - GENL_HDRLEN,
+                      tb, CTRL_ATTR_MAX);
+      if (tb[CTRL_ATTR_FAMILY_ID].data && tb[CTRL_ATTR_FAMILY_ID].len >= sizeof (guint16)) {
+        guint16 id = 0;
+
+        memcpy (&id, tb[CTRL_ATTR_FAMILY_ID].data, sizeof (id));
+        return id;
+      }
+    }
+
+    aligned_len = NLMSG_ALIGN (nlh.nlmsg_len);
+    if (aligned_len == 0)
+      break;
+    off += aligned_len;
+  }
+
+  return 0;
+}
+
+
+static gboolean
+nl_iface_has_carrier (const char *ifname)
+{
+  g_autofree char *path = NULL;
+  g_autofree char *contents = NULL;
+
+  path = g_strdup_printf ("/sys/class/net/%s/carrier", ifname);
+  if (!g_file_get_contents (path, &contents, NULL, NULL))
+    return FALSE;
+
+  g_strstrip (contents);
+  return g_strcmp0 (contents, "1") == 0;
+}
+
+
+static gboolean
+nl_iface_is_enabled (const char *ifname)
+{
+  g_autofree char *flags_path = NULL;
+  g_autofree char *flags_str = NULL;
+  g_autofree char *phy_path = NULL;
+  g_autoptr (GDir) dir = NULL;
+  guint64 flags;
+  const char *entry;
+
+  flags_path = g_strdup_printf ("/sys/class/net/%s/flags", ifname);
+  if (!g_file_get_contents (flags_path, &flags_str, NULL, NULL))
+    return FALSE;
+
+  flags = g_ascii_strtoull (g_strstrip (flags_str), NULL, 16);
+  if ((flags & IFF_UP) == 0)
+    return FALSE;
+
+  phy_path = g_strdup_printf ("/sys/class/net/%s/phy80211", ifname);
+  dir = g_dir_open (phy_path, 0, NULL);
+  if (dir) {
+    while ((entry = g_dir_read_name (dir)) != NULL) {
+      g_autofree char *soft_path = NULL;
+      g_autofree char *hard_path = NULL;
+      g_autofree char *val = NULL;
+
+      if (!g_str_has_prefix (entry, "rfkill"))
+        continue;
+
+      soft_path = g_build_filename (phy_path, entry, "soft", NULL);
+      if (g_file_get_contents (soft_path, &val, NULL, NULL) && val[0] == '1')
+        return FALSE;
+      g_clear_pointer (&val, g_free);
+
+      hard_path = g_build_filename (phy_path, entry, "hard", NULL);
+      if (g_file_get_contents (hard_path, &val, NULL, NULL) && val[0] == '1')
+        return FALSE;
+    }
+  }
+
+  return TRUE;
+}
+
+
+static guint8
+nl_dbm_to_strength (gint8 dbm)
+{
+  if (dbm >= -50)
+    return 100;
+  if (dbm <= -100)
+    return 0;
+  return (guint8) (2 * (dbm + 100));
+}
+
+
+static void
+nl_query_wifi_state (gboolean  *out_present,
+                     gboolean  *out_enabled,
+                     gboolean  *out_associated,
+                     char     **out_ssid,
+                     guint8    *out_strength,
+                     gboolean  *out_has_signal)
+{
+  int fd;
+  struct timeval tv = { .tv_sec = 0, .tv_usec = 500000 };
+  guint16 nl80211_id;
+  guint32 buf32[NL_RECV_BUF_U32];
+  guint8 *buf = (guint8 *) buf32;
+  guint32 best_ifindex = 0;
+  char best_ifname[IFNAMSIZ] = { 0 };
+  guint8 best_ssid[32] = { 0 };
+  gsize best_ssid_len = 0;
+  gboolean best_associated = FALSE;
+  gboolean done = FALSE;
+
+  *out_present = FALSE;
+  *out_enabled = FALSE;
+  *out_associated = FALSE;
+  *out_ssid = NULL;
+  *out_strength = 0;
+  *out_has_signal = FALSE;
+
+  fd = socket (AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_GENERIC);
+  if (fd < 0)
+    return;
+
+  setsockopt (fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof (tv));
+
+  nl80211_id = nl_get_family_id (fd, "nl80211");
+  if (nl80211_id == 0) {
+    close (fd);
+    return;
+  }
+
+  if (!nl_send_genl_msg (fd, nl80211_id, NLM_F_REQUEST | NLM_F_DUMP, 2,
+                         NL80211_CMD_GET_INTERFACE, 0, 0, NULL, 0)) {
+    close (fd);
+    return;
+  }
+
+  while (!done) {
+    ssize_t n = recv (fd, buf, sizeof (buf32), 0);
+    gsize off = 0;
+
+    if (n <= 0)
+      break;
+
+    while (off + NLMSG_HDRLEN <= (gsize) n) {
+      struct nlmsghdr nlh;
+      gsize aligned_len;
+
+      memcpy (&nlh, buf + off, sizeof (nlh));
+      if (nlh.nlmsg_len < NLMSG_HDRLEN || off + nlh.nlmsg_len > (gsize) n) {
+        done = TRUE;
+        break;
+      }
+
+      if (nlh.nlmsg_type == NLMSG_DONE || nlh.nlmsg_type == NLMSG_ERROR) {
+        done = TRUE;
+        break;
+      }
+
+      if (nlh.nlmsg_type == nl80211_id && nlh.nlmsg_len >= NLMSG_HDRLEN + GENL_HDRLEN) {
+        NlAttrVal tb[NL80211_ATTR_MAX + 1];
+        guint32 iftype = 0;
+        guint32 ifindex = 0;
+        char ifname[IFNAMSIZ] = { 0 };
+
+        nl_parse_attrs (buf + off + NLMSG_HDRLEN + GENL_HDRLEN,
+                        nlh.nlmsg_len - NLMSG_HDRLEN - GENL_HDRLEN,
+                        tb, NL80211_ATTR_MAX);
+
+        if (tb[NL80211_ATTR_IFTYPE].data && tb[NL80211_ATTR_IFTYPE].len >= sizeof (iftype))
+          memcpy (&iftype, tb[NL80211_ATTR_IFTYPE].data, sizeof (iftype));
+
+        if (tb[NL80211_ATTR_IFINDEX].data && tb[NL80211_ATTR_IFINDEX].len >= sizeof (ifindex))
+          memcpy (&ifindex, tb[NL80211_ATTR_IFINDEX].data, sizeof (ifindex));
+
+        if (tb[NL80211_ATTR_IFNAME].data && tb[NL80211_ATTR_IFNAME].len > 0) {
+          gsize copy_len = MIN ((gsize) tb[NL80211_ATTR_IFNAME].len, sizeof (ifname) - 1);
+
+          memcpy (ifname, tb[NL80211_ATTR_IFNAME].data, copy_len);
+          ifname[copy_len] = '\0';
+        }
+
+        if (iftype == NL80211_IFTYPE_STATION && ifindex != 0 && ifname[0] != '\0') {
+          gboolean has_ssid = tb[NL80211_ATTR_SSID].data && tb[NL80211_ATTR_SSID].len > 0;
+          gboolean assoc = has_ssid || nl_iface_has_carrier (ifname);
+
+          if (best_ifindex == 0 || (assoc && !best_associated)) {
+            best_ifindex = ifindex;
+            g_strlcpy (best_ifname, ifname, sizeof (best_ifname));
+            best_associated = assoc;
+            best_ssid_len = 0;
+            if (has_ssid) {
+              best_ssid_len = MIN ((gsize) tb[NL80211_ATTR_SSID].len, sizeof (best_ssid));
+              memcpy (best_ssid, tb[NL80211_ATTR_SSID].data, best_ssid_len);
+            }
+          }
+        }
+      }
+
+      aligned_len = NLMSG_ALIGN (nlh.nlmsg_len);
+      if (aligned_len == 0) {
+        done = TRUE;
+        break;
+      }
+      off += aligned_len;
+    }
+  }
+
+  if (best_ifindex == 0) {
+    close (fd);
+    return;
+  }
+
+  *out_present = TRUE;
+  *out_enabled = nl_iface_is_enabled (best_ifname);
+
+  if (!*out_enabled || !best_associated) {
+    close (fd);
+    return;
+  }
+
+  *out_associated = TRUE;
+  if (best_ssid_len > 0)
+    *out_ssid = nm_utils_ssid_to_utf8 (best_ssid, best_ssid_len);
+
+  if (nl_send_genl_msg (fd, nl80211_id, NLM_F_REQUEST | NLM_F_DUMP, 3,
+                        NL80211_CMD_GET_STATION, 0,
+                        NL80211_ATTR_IFINDEX, &best_ifindex, sizeof (best_ifindex))) {
+    done = FALSE;
+    while (!done) {
+      ssize_t n = recv (fd, buf, sizeof (buf32), 0);
+      gsize off = 0;
+
+      if (n <= 0)
+        break;
+
+      while (off + NLMSG_HDRLEN <= (gsize) n) {
+        struct nlmsghdr nlh;
+        gsize aligned_len;
+
+        memcpy (&nlh, buf + off, sizeof (nlh));
+        if (nlh.nlmsg_len < NLMSG_HDRLEN || off + nlh.nlmsg_len > (gsize) n) {
+          done = TRUE;
+          break;
+        }
+
+        if (nlh.nlmsg_type == NLMSG_DONE || nlh.nlmsg_type == NLMSG_ERROR) {
+          done = TRUE;
+          break;
+        }
+
+        if (nlh.nlmsg_type == nl80211_id && nlh.nlmsg_len >= NLMSG_HDRLEN + GENL_HDRLEN) {
+          NlAttrVal tb[NL80211_ATTR_MAX + 1];
+
+          nl_parse_attrs (buf + off + NLMSG_HDRLEN + GENL_HDRLEN,
+                          nlh.nlmsg_len - NLMSG_HDRLEN - GENL_HDRLEN,
+                          tb, NL80211_ATTR_MAX);
+          if (tb[NL80211_ATTR_STA_INFO].data && tb[NL80211_ATTR_STA_INFO].len > 0) {
+            NlAttrVal sta[NL80211_STA_INFO_MAX + 1];
+            gint8 sig = 0;
+            gboolean found_sig = FALSE;
+
+            nl_parse_attrs (tb[NL80211_ATTR_STA_INFO].data,
+                            tb[NL80211_ATTR_STA_INFO].len,
+                            sta, NL80211_STA_INFO_MAX);
+            if (sta[NL80211_STA_INFO_SIGNAL].data &&
+                sta[NL80211_STA_INFO_SIGNAL].len >= sizeof (sig)) {
+              memcpy (&sig, sta[NL80211_STA_INFO_SIGNAL].data, sizeof (sig));
+              found_sig = TRUE;
+            } else if (sta[NL80211_STA_INFO_SIGNAL_AVG].data &&
+                       sta[NL80211_STA_INFO_SIGNAL_AVG].len >= sizeof (sig)) {
+              memcpy (&sig, sta[NL80211_STA_INFO_SIGNAL_AVG].data, sizeof (sig));
+              found_sig = TRUE;
+            }
+
+            if (found_sig) {
+              *out_strength = nl_dbm_to_strength (sig);
+              *out_has_signal = TRUE;
+            }
+          }
+        }
+
+        aligned_len = NLMSG_ALIGN (nlh.nlmsg_len);
+        if (aligned_len == 0) {
+          done = TRUE;
+          break;
+        }
+        off += aligned_len;
+      }
+    }
+  }
+
+  close (fd);
+}
+
+
+static void
+update_nl80211_state (PhoshWifiManager *self)
+{
+  gboolean present = FALSE;
+  gboolean enabled = FALSE;
+  gboolean associated = FALSE;
+  gboolean has_signal = FALSE;
+  guint8 strength = 0;
+  g_autofree char *ssid = NULL;
+  const char *icon_name;
+  NMActiveConnectionState state;
+  gboolean changed = FALSE;
+
+  if (!use_nl80211_fallback (self))
+    return;
+
+  nl_query_wifi_state (&present, &enabled, &associated, &ssid, &strength, &has_signal);
+
+  if (!present || !enabled) {
+    icon_name = "network-wireless-disabled-symbolic";
+    state = NM_ACTIVE_CONNECTION_STATE_UNKNOWN;
+  } else if (!associated) {
+    icon_name = "network-wireless-offline-symbolic";
+    state = NM_ACTIVE_CONNECTION_STATE_DEACTIVATED;
+  } else {
+    icon_name = has_signal ? phosh_util_get_icon_by_wifi_strength (strength, FALSE)
+                           : "network-wireless-connected-symbolic";
+    state = NM_ACTIVE_CONNECTION_STATE_ACTIVATED;
+  }
+
+  self->nl_strength = strength;
+  if (self->nl_associated != associated) {
+    self->nl_associated = associated;
+    changed = TRUE;
+  }
+
+  if (self->is_hotspot_master) {
+    self->is_hotspot_master = FALSE;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_IS_HOTSPOT_MASTER]);
+  }
+
+  if (self->present != present) {
+    self->present = present;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PRESENT]);
+    changed = TRUE;
+  }
+
+  if (self->enabled != enabled) {
+    self->enabled = enabled;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_ENABLED]);
+    changed = TRUE;
+  }
+
+  if (g_strcmp0 (self->ssid, ssid) != 0) {
+    g_free (self->ssid);
+    self->ssid = g_steal_pointer (&ssid);
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SSID]);
+  }
+
+  if (self->state != state) {
+    self->state = state;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_STATE]);
+    changed = TRUE;
+  }
+
+  if (g_strcmp0 (self->icon_name, icon_name) != 0) {
+    self->icon_name = icon_name;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_ICON_NAME]);
+    changed = TRUE;
+  }
+
+  if (changed) {
+    g_message ("Wi-Fi status (nl80211): present=%d enabled=%d associated=%d icon-name=%s state=%d strength=%u",
+               self->present, self->enabled, self->nl_associated,
+               self->icon_name, self->state, self->nl_strength);
+  }
+}
+
+
+static gboolean
+on_nl80211_poll (gpointer user_data)
+{
+  PhoshWifiManager *self = PHOSH_WIFI_MANAGER (user_data);
+
+  if (!use_nl80211_fallback (self)) {
+    self->nl_poll_id = 0;
+    return G_SOURCE_REMOVE;
+  }
+
+  update_nl80211_state (self);
+  return G_SOURCE_CONTINUE;
+}
+
+
+static void
+start_nl80211_fallback (PhoshWifiManager *self)
+{
+  update_nl80211_state (self);
+
+  if (!self->nl_poll_id)
+    self->nl_poll_id = g_timeout_add_seconds (NL_FALLBACK_POLL_SECONDS, on_nl80211_poll, self);
+}
+
+
+static void
+on_nmclient_running_changed (PhoshWifiManager *self, GParamSpec *pspec, NMClient *nmclient)
+{
+  g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
+  g_return_if_fail (NM_IS_CLIENT (nmclient));
+
+  if (nm_client_get_nm_running (nmclient)) {
+    g_clear_handle_id (&self->nl_poll_id, g_source_remove);
+    self->nl_associated = FALSE;
+    self->nl_strength = 0;
+    update_properties (self);
+    on_nmclient_active_connections_changed (self, NULL, self->nmclient);
+    on_nmclient_devices_changed (self, NULL, self->nmclient);
+  } else {
+    if (self->active) {
+      g_signal_handlers_disconnect_by_data (self->active, self);
+      g_clear_object (&self->active);
+    }
+    cleanup_connection_device (self);
+    cleanup_wifi_device (self);
+    start_nl80211_fallback (self);
+  }
+}
+
+
 static void
 on_nm_client_ready (GObject *obj, GAsyncResult *res, gpointer data)
 {
@@ -1033,13 +1617,19 @@ on_nm_client_ready (GObject *obj, GAsyncResult *res, gpointer data)
 
   client = nm_client_new_finish (res, &err);
   if (client == NULL) {
+    if (g_error_matches (err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+      return;
     g_message ("Failed to init NM: %s", err->message);
+    self = PHOSH_WIFI_MANAGER (data);
+    start_nl80211_fallback (self);
     return;
   }
 
   self = PHOSH_WIFI_MANAGER (data);
   self->nmclient = client;
 
+  g_signal_connect_swapped (self->nmclient, "notify::nm-running",
+                            G_CALLBACK (on_nmclient_running_changed), self);
   g_signal_connect_swapped (self->nmclient, "notify::wireless-enabled",
                             G_CALLBACK (on_nmclient_wireless_enabled_changed), self);
   g_signal_connect_swapped (self->nmclient, "notify::active-connections",
@@ -1047,10 +1637,14 @@ on_nm_client_ready (GObject *obj, GAsyncResult *res, gpointer data)
   g_signal_connect_swapped (self->nmclient, "notify::devices",
                             G_CALLBACK (on_nmclient_devices_changed), self);
 
-  update_properties (self);
-
-  on_nmclient_active_connections_changed (self, NULL, self->nmclient);
-  on_nmclient_devices_changed (self, NULL, self->nmclient);
+  if (nm_client_get_nm_running (self->nmclient)) {
+    update_properties (self);
+    on_nmclient_active_connections_changed (self, NULL, self->nmclient);
+    on_nmclient_devices_changed (self, NULL, self->nmclient);
+  } else {
+    g_message ("NetworkManager not running on system bus, using nl80211 fallback");
+    start_nl80211_fallback (self);
+  }
 
   g_debug ("Wifi manager initialized");
 }
@@ -1089,6 +1683,7 @@ phosh_wifi_manager_dispose (GObject *object)
   }
 
   g_clear_handle_id (&self->scanning_id, g_source_remove);
+  g_clear_handle_id (&self->nl_poll_id, g_source_remove);
   cleanup_connection_device (self);
   cleanup_wifi_device (self);
 
@@ -1211,8 +1806,11 @@ phosh_wifi_manager_get_strength (PhoshWifiManager *self)
 {
   g_return_val_if_fail (PHOSH_IS_WIFI_MANAGER (self), 0);
 
-  if (!self->conn_dev || !self->ap)
+  if (!self->conn_dev || !self->ap) {
+    if (use_nl80211_fallback (self) && self->nl_associated)
+      return self->nl_strength;
     return 0;
+  }
 
   return nm_access_point_get_strength (self->ap);
 }
@@ -1252,6 +1850,11 @@ phosh_wifi_manager_set_enabled (PhoshWifiManager *self, gboolean enabled)
 
   if (enabled == self->enabled)
     return;
+
+  if (use_nl80211_fallback (self)) {
+    g_message ("Ignoring Wi-Fi enable toggle: NetworkManager is not running");
+    return;
+  }
 
   g_return_if_fail (NM_IS_CLIENT (self->nmclient));
 
@@ -1293,6 +1896,10 @@ void
 phosh_wifi_manager_set_hotspot_master (PhoshWifiManager *self, gboolean is_hotspot_master)
 {
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
+
+  if (use_nl80211_fallback (self))
+    return;
+
   g_return_if_fail (self->dev != NULL);
 
   if (self->is_hotspot_master == is_hotspot_master)
@@ -1330,6 +1937,10 @@ phosh_wifi_manager_connect_network (PhoshWifiManager *self, PhoshWifiNetwork *ne
   g_autoptr (GPtrArray) ap_cnx = NULL;
 
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
+
+  if (use_nl80211_fallback (self))
+    return;
+
   g_return_if_fail (NM_IS_CLIENT (self->nmclient));
 
   if (!NM_IS_DEVICE_WIFI (self->dev)) {
@@ -1374,7 +1985,7 @@ phosh_wifi_manager_request_scan (PhoshWifiManager *self)
 {
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
 
-  if (self->dev == NULL)
+  if (use_nl80211_fallback (self) || self->dev == NULL)
     return;
 
   self->last_scan = nm_device_wifi_get_last_scan (self->dev);
