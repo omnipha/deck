@@ -61,6 +61,7 @@ struct _PhoshPolkitAuthAgent {
 
   gpointer handle;
   GCancellable          *cancellable;
+  gboolean               disposed;
 };
 G_DEFINE_TYPE (PhoshPolkitAuthAgent, phosh_polkit_auth_agent, POLKIT_AGENT_TYPE_LISTENER);
 
@@ -131,16 +132,29 @@ on_agent_registered (GObject      *source_object,
 {
   PhoshPolkitAuthAgent *self = PHOSH_POLKIT_AUTH_AGENT (source_object);
   g_autoptr (GError) err = NULL;
+  gpointer handle;
 
-  self->handle = agent_register_finish (self, res, &err);
+  handle = agent_register_finish (self, res, &err);
 
   g_clear_object (&self->cancellable);
 
-  if (!self->handle) {
-    g_warning ("Auth agent failed to register: %s", err->message);
+  if (self->disposed) {
+    if (handle)
+      polkit_agent_listener_unregister (handle);
     return;
   }
 
+  if (!handle) {
+    if (g_error_matches (err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+      g_debug ("Auth agent registration cancelled");
+    else if (err && g_str_has_prefix (err->message, "No session for pid"))
+      g_message ("Auth agent failed to register: %s", err->message);
+    else
+      g_warning ("Auth agent failed to register: %s", err ? err->message : "unknown error");
+    return;
+  }
+
+  self->handle = handle;
   g_debug ("Polkit auth agent registered");
 }
 
@@ -406,6 +420,8 @@ static void
 phosh_polkit_auth_agent_dispose (GObject *object)
 {
   PhoshPolkitAuthAgent *self = PHOSH_POLKIT_AUTH_AGENT (object);
+
+  self->disposed = TRUE;
 
   if (self->handle)
     phosh_polkit_auth_agent_unregister (self);
