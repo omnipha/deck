@@ -27,7 +27,7 @@
     </key>
 
     <key name="force-adaptive" type="as">
-      <default>[]</default>
+      <default>['firefox-esr.desktop', 'org.gnome.Calendar.desktop', 'org.gnome.Loupe.desktop', 'org.gnome.Music.desktop', 'org.gnome.Totem.desktop', 'org.gnome.Todo.desktop']</default>
       <summary>
         List of desktop file IDs for applications that are adaptive for phone
         usage but not marked as such in their desktop file.

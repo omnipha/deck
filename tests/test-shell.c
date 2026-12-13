@@ -824,6 +824,77 @@ test_shell_p3s_display_panel_profile (PhoshTestCompositorFixture *fixture, gcons
 }
 
 
+static void
+test_shell_overview_unfolds_after_output_toggle (PhoshTestCompositorFixture *fixture, gconstpointer unused)
+{
+  PhoshShell *shell;
+  PhoshMonitorManager *mm;
+  OutputController ctl = { 0 };
+  GLogLevelFlags flags;
+  gboolean success = FALSE;
+  g_autoptr (GSettings) settings = NULL;
+  g_auto (GStrv) force_adaptive = NULL;
+  const char *expected_apps[] = {
+    "firefox-esr.desktop",
+    "org.gnome.Calendar.desktop",
+    "org.gnome.Loupe.desktop",
+    "org.gnome.Music.desktop",
+    "org.gnome.Totem.desktop",
+  };
+
+  settings = g_settings_new ("mobi.phosh.shell");
+  force_adaptive = g_settings_get_strv (settings, "force-adaptive");
+  for (guint i = 0; i < G_N_ELEMENTS (expected_apps); i++)
+    g_assert_true (g_strv_contains ((const char * const *) force_adaptive, expected_apps[i]));
+
+  shell = phosh_test_get_shell (&flags);
+  phosh_shell_set_default (shell);
+
+  mm = phosh_shell_get_monitor_manager (shell);
+  g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, 1);
+
+  g_idle_add (on_idle, &success);
+  gtk_main ();
+  g_assert_true (success);
+
+  g_log_set_always_fatal (flags & ~G_LOG_LEVEL_WARNING);
+
+  ctl.heads = g_ptr_array_new_with_free_func (output_head_free);
+  ctl.display = wl_display_connect (NULL);
+  g_assert_nonnull (ctl.display);
+  ctl.registry = wl_display_get_registry (ctl.display);
+  wl_registry_add_listener (ctl.registry, &test_registry_listener, &ctl);
+  wl_display_roundtrip (ctl.display);
+  g_assert_nonnull (ctl.manager);
+  wl_display_roundtrip (ctl.display);
+  g_assert_true (ctl.done);
+  g_assert_cmpuint (ctl.heads->len, ==, 1);
+
+  phosh_shell_set_locked (shell, FALSE);
+  drain_main_loop_ms (150);
+  g_assert_true ((phosh_shell_get_state (shell) & PHOSH_STATE_OVERVIEW) != 0);
+
+  apply_all_heads_enabled (&ctl, FALSE);
+  g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, 0);
+  g_assert_true ((phosh_shell_get_state (shell) & PHOSH_STATE_OVERVIEW) == 0);
+
+  apply_all_heads_enabled (&ctl, TRUE);
+  drain_main_loop_ms (200);
+  g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, 1);
+  g_assert_true ((phosh_shell_get_state (shell) & PHOSH_STATE_OVERVIEW) != 0);
+
+  g_log_set_always_fatal (flags);
+
+  g_clear_pointer (&ctl.heads, g_ptr_array_unref);
+  g_clear_pointer (&ctl.manager, zwlr_output_manager_v1_destroy);
+  g_clear_pointer (&ctl.registry, wl_registry_destroy);
+  g_clear_pointer (&ctl.display, wl_display_disconnect);
+
+  g_assert_finalize_object (shell);
+  phosh_test_drain_events ();
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -846,6 +917,8 @@ main (int argc, char *argv[])
               compositor_setup, test_shell_external_display_panel, compositor_teardown);
   g_test_add ("/phosh/shell/p3s-display-panel-profile", PhoshTestCompositorFixture, NULL,
               compositor_setup, test_shell_p3s_display_panel_profile, compositor_teardown);
+  g_test_add ("/phosh/shell/overview-unfolds-after-output-toggle", PhoshTestCompositorFixture, NULL,
+              compositor_setup, test_shell_overview_unfolds_after_output_toggle, compositor_teardown);
 
   return g_test_run ();
 }
