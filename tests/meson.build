@@ -296,24 +296,63 @@ if run_phoc_tests
     link_args: test_link_args + phosh_export_sym_link_arg,
     dependencies: [phosh_static_lib_dep, testlib_dep],
   )
+  locale_bin = find_program('locale', required: false)
+  available_locales = []
+  if locale_bin.found()
+    locale_res = run_command(locale_bin, '-a', check: false)
+    if locale_res.returncode() == 0
+      foreach loc : locale_res.stdout().strip().split('\n')
+        norm = loc.strip().to_lower().replace('-', '')
+        if norm != ''
+          available_locales += norm
+        endif
+      endforeach
+    endif
+  endif
+
+  # Only register locale screenshot tests whose locale is generated on the
+  # host: tests run with G_DEBUG=fatal-warnings, so GTK's missing-locale
+  # fallback warning aborts before taking any screenshot. Coverage for a
+  # language therefore requires that locale to be present in `locale -a`.
+  skipped_screenshot_langs = []
   foreach lang : screenshot_langs
-    lang_env = test_env_phoc
-    lang_env.set('LANGUAGE', lang)
-    lang_env.set('LC_ALL', lang)
-    lang_env.set('PHOSH_TEST_TYPE', lang)
-    lang_env.set(
-      'XDG_DATA_HOME',
-      '@0@/user/share/'.format(meson.current_source_dir()),
-    )
-    test(
-      'screenshots-@0@'.format(lang),
-      t,
-      env: lang_env,
-      suite: ['screenshots'],
-      depends: [compiled_schemas],
-      timeout: 60,
-    )
+    if available_locales.contains(lang.to_lower().replace('-', ''))
+      lang_env = test_env_phoc
+      lang_env.set('LANGUAGE', lang)
+      lang_env.set('LC_ALL', lang)
+      lang_env.set('PHOSH_TEST_TYPE', lang)
+      lang_env.set(
+        'XDG_DATA_HOME',
+        '@0@/user/share/'.format(meson.current_source_dir()),
+      )
+      test(
+        'screenshots-@0@'.format(lang),
+        t,
+        env: lang_env,
+        suite: ['screenshots'],
+        depends: [compiled_schemas],
+        timeout: 60,
+      )
+    else
+      skipped_screenshot_langs += lang
+      message('Skipping screenshots-@0@: locale @0@ not available in locale -a'.format(lang))
+    endif
   endforeach
+  if skipped_screenshot_langs.length() > 0
+    summary(
+      {'Skipped locale screenshots': ', '.join(skipped_screenshot_langs)},
+      section: 'Build',
+    )
+  endif
+
+  test(
+    'locale-screenshot-config',
+    find_program('test-locale-screenshot-config.py'),
+    env: test_env_unit,
+    suite: ['unit'],
+    timeout: 120,
+    is_parallel: true,
+  )
 
   what = 'high-contrast'
   hc_env = test_env_phoc
@@ -405,6 +444,7 @@ pyfiles = files(
   'integration/test_dbus.py',
   'integration/test_output.py',
   'mock-mm-nm.py',
+  'test-locale-screenshot-config.py',
 )
 
 foreach pyfile : pyfiles
