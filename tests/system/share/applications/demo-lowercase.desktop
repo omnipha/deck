@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Lowercase Demo
+Exec=/bin/true
+Icon=system-run
+Terminal=false
+Type=Application
+StartupWMClass=demo-lowercase-browser

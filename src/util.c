@@ -50,6 +50,16 @@ phosh_cp_widget_destroy (void *widget)
 }
 
 
+static GDesktopAppInfo *
+find_desktop_app_info (const char *id)
+{
+  g_autofree char *desktop_id = g_strdup_printf ("%s.desktop", id);
+
+  g_return_val_if_fail (desktop_id, NULL);
+  return g_desktop_app_info_new (desktop_id);
+}
+
+
 /**
  * phosh_get_desktop_app_info_for_app_id:
  * @app_id: the app_id
@@ -64,7 +74,6 @@ phosh_cp_widget_destroy (void *widget)
 GDesktopAppInfo *
 phosh_get_desktop_app_info_for_app_id (const char *app_id)
 {
-  g_autofree char *desktop_id = NULL;
   g_autofree char *lowercase = NULL;
   GDesktopAppInfo *app_info = NULL;
   const char *last_component;
@@ -72,10 +81,7 @@ phosh_get_desktop_app_info_for_app_id (const char *app_id)
 
   g_assert (app_id);
 
-  desktop_id = g_strdup_printf ("%s.desktop", app_id);
-  g_return_val_if_fail (desktop_id, NULL);
-  app_info = g_desktop_app_info_new (desktop_id);
-
+  app_info = find_desktop_app_info (app_id);
   if (app_info)
     return app_info;
 
@@ -92,17 +98,16 @@ phosh_get_desktop_app_info_for_app_id (const char *app_id)
   if (last_component) {
     /* Skip past '.' */
     last_component++;
-    g_free (desktop_id);
-    desktop_id = g_strdup_printf ("%s.desktop", last_component);
-    g_return_val_if_fail (desktop_id, NULL);
-    app_info = g_desktop_app_info_new (desktop_id);
+    app_info = find_desktop_app_info (last_component);
     if (app_info)
       return app_info;
   }
 
   /* X11 WM_CLASS is often capitalized, so try in lowercase as well */
   lowercase = g_utf8_strdown (last_component ?: app_id, -1);
-  g_clear_pointer (&desktop_id, g_free);
+  app_info = find_desktop_app_info (lowercase);
+  if (app_info)
+    return app_info;
 
   app_info = phosh_app_list_model_lookup_by_startup_wm_class (model, lowercase);
   if (app_info)
