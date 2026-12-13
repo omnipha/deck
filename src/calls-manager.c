@@ -97,6 +97,11 @@ on_call_state_changed (PhoshCallsManager *self, GParamSpec *pspec, PhoshDBusCall
   state = phosh_dbus_calls_call_get_state (proxy);
 
   g_debug ("Call %s, state %d", path, state);
+  if (!g_hash_table_contains (self->calls, path)) {
+    g_debug ("Call obj %s removed before proxy added", path);
+    return;
+  }
+
   if (g_strcmp0 (path, self->active_call) == 0) {
 
     self->incoming = state == PHOSH_CALL_STATE_INCOMING;
@@ -129,9 +134,10 @@ on_call_proxy_new_for_bus_finish (GObject *source_object, GAsyncResult *res, gpo
 {
   const char *path;
   gboolean inbound;
-  PhoshCallsManager *self;
+  g_autoptr (PhoshCallsManager) self = phosh_weak_ref_take (data);
   g_autoptr (PhoshDBusCallsCall) proxy = NULL;
   g_autoptr (PhoshCall) call = NULL;
+  g_autoptr (GDBusObject) obj = NULL;
   g_autoptr (GError) err = NULL;
 
   proxy = phosh_dbus_calls_call_proxy_new_for_bus_finish (res, &err);
@@ -140,8 +146,19 @@ on_call_proxy_new_for_bus_finish (GObject *source_object, GAsyncResult *res, gpo
     return;
   }
 
-  self = PHOSH_CALLS_MANAGER (data);
+  if (!self)
+    return;
+
   path = g_dbus_proxy_get_object_path (G_DBUS_PROXY (proxy));
+  if (!self->om_client)
+    return;
+
+  obj = g_dbus_object_manager_get_object (G_DBUS_OBJECT_MANAGER (self->om_client), path);
+  if (!obj) {
+    g_debug ("Call %s disappeared before proxy finished", path);
+    return;
+  }
+
   if (g_hash_table_contains (self->calls, path)) {
     g_warning ("Already got a call with path %s", path);
     return;
@@ -184,7 +201,7 @@ on_call_obj_added (PhoshCallsManager *self, GDBusObject *object)
                                            path,
                                            self->cancel,
                                            on_call_proxy_new_for_bus_finish,
-                                           self);
+                                           phosh_weak_ref_new (self));
 }
 
 
@@ -218,6 +235,11 @@ on_call_obj_removed (PhoshCallsManager *self,
   g_debug ("Call obj at %s gone", path);
   if (!g_str_has_prefix (path, OBJECT_PATHS_CALLS_PREFIX))
     return;
+
+  if (!g_hash_table_contains (self->calls, path)) {
+    g_debug ("Call obj %s removed before proxy added", path);
+    return;
+  }
 
   if (g_strcmp0 (path, self->active_call) == 0) {
     g_clear_pointer (&self->active_call, g_free);
@@ -294,17 +316,22 @@ on_om_new_for_bus_finish (GObject      *source_object,
                           gpointer      data)
 {
   g_autoptr (GError) err = NULL;
-  PhoshCallsManager *self;
+  g_autoptr (PhoshCallsManager) self = phosh_weak_ref_take (data);
   GDBusObjectManager *om;
   GDBusObjectManagerClient *om_client;
 
   om = phosh_dbus_object_manager_client_new_for_bus_finish (res, &err);
   if (om == NULL) {
-    g_message ("Failed to get calls object manager client: %s", err->message);
+    if (!g_error_matches (err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+      g_message ("Failed to get calls object manager client: %s", err->message);
     return;
   }
 
-  self = PHOSH_CALLS_MANAGER (data);
+  if (!self) {
+    g_object_unref (om);
+    return;
+  }
+
   self->om_client = PHOSH_DBUS_OBJECT_MANAGER_CLIENT (om);
   om_client = G_DBUS_OBJECT_MANAGER_CLIENT (om);
 
@@ -388,7 +415,7 @@ phosh_calls_manager_idle_init (PhoshManager *manager)
                                                 OBJECT_PATH,
                                                 self->cancel,
                                                 on_om_new_for_bus_finish,
-                                                self);
+                                                phosh_weak_ref_new (self));
 }
 
 

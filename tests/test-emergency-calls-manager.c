@@ -173,6 +173,55 @@ test_emergency_calls_delayed_export (PhoshTestFullShellFixture *fixture, gconstp
 }
 
 
+static void
+test_emergency_calls_dispose_cancels_inflight (PhoshTestFullShellFixture *fixture,
+                                               gconstpointer              unused)
+{
+  g_autoptr (GSettings) settings = NULL;
+  g_autoptr (GMainLoop) loop = NULL;
+  DelayedCallsMock *mock;
+  PhoshShell *shell;
+  PhoshEmergencyCallsManager *ecm;
+  GListStore *contacts;
+  gulong items_id;
+  guint timeout_id;
+
+  g_assert_nonnull (g_async_queue_timeout_pop (fixture->queue, POP_TIMEOUT));
+
+  settings = g_settings_new ("mobi.phosh.shell.emergency-calls");
+  g_settings_set_boolean (settings, "enabled", TRUE);
+
+  shell = phosh_shell_get_default ();
+  ecm = phosh_shell_get_emergency_calls_manager (shell);
+  g_assert_nonnull (ecm);
+  contacts = phosh_emergency_calls_manager_get_list_store (ecm);
+
+  loop = g_main_loop_new (NULL, FALSE);
+  mock = g_new0 (DelayedCallsMock, 1);
+  items_id = g_signal_connect (contacts, "items-changed", G_CALLBACK (on_contacts_changed), loop);
+  timeout_id = g_timeout_add_seconds (5, on_timeout, NULL);
+
+  mock->bus_id = g_bus_own_name (G_BUS_TYPE_SESSION,
+                                 BUS_NAME,
+                                 G_BUS_NAME_OWNER_FLAGS_NONE,
+                                 on_bus_acquired,
+                                 NULL,
+                                 NULL,
+                                 mock,
+                                 NULL);
+  g_assert_cmpuint (mock->bus_id, >, 0);
+
+  g_main_loop_run (loop);
+  g_source_remove (timeout_id);
+  g_signal_handler_disconnect (contacts, items_id);
+
+  /* Trigger CallEmergencyContact in-flight right before shell/ecm teardown cancels it */
+  phosh_emergency_calls_manager_call (ecm, "112");
+
+  delayed_calls_mock_dispose (mock);
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -184,6 +233,9 @@ main (int argc, char *argv[])
   PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/emergency-calls-manager/delayed-export",
                              cfg,
                              test_emergency_calls_delayed_export);
+  PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/emergency-calls-manager/dispose-cancels-inflight",
+                             cfg,
+                             test_emergency_calls_dispose_cancels_inflight);
 
   return g_test_run ();
 }

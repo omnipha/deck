@@ -196,6 +196,79 @@ test_phosh_calls_incoming (PhoshTestFullShellFixture *fixture, gconstpointer unu
 }
 
 
+/* t3: test_phosh_calls_rapid_add_remove */
+
+static void
+test_phosh_calls_rapid_add_remove (PhoshTestFullShellFixture *fixture, gconstpointer unused)
+{
+  CallsMock *mock;
+  g_autoptr (GMainLoop) loop = NULL;
+  g_autoptr (PhoshDBusObjectSkeleton) obj_transient = NULL;
+  g_autoptr (PhoshDBusCallsCall) iface_transient = NULL;
+  g_autoptr (PhoshDBusObjectSkeleton) obj_kept = NULL;
+  g_autoptr (PhoshDBusCallsCall) iface_kept = NULL;
+  PhoshCallsManager *cm;
+  guint id_present, id_active;
+
+  g_assert_nonnull (g_async_queue_timeout_pop (fixture->queue, POP_TIMEOUT));
+
+  loop = g_main_loop_new (NULL, FALSE);
+  mock = calls_mock_new ();
+
+  cm = phosh_shell_get_calls_manager (phosh_shell_get_default ());
+  id_present = g_signal_connect (cm, "notify::present", G_CALLBACK (t1_on_calls_manager_present), loop);
+  calls_mock_export (mock);
+  g_main_loop_run (loop);
+  g_signal_handler_disconnect (cm, id_present);
+
+  /* Export Call/2 and immediately unexport it before its proxy finishes */
+  obj_transient = phosh_dbus_object_skeleton_new (OBJECT_PATH "/Call/2");
+  iface_transient = phosh_dbus_calls_call_skeleton_new ();
+  phosh_dbus_calls_call_set_state (iface_transient, PHOSH_CALL_STATE_ACTIVE);
+  g_dbus_object_skeleton_add_interface (G_DBUS_OBJECT_SKELETON (obj_transient),
+                                        G_DBUS_INTERFACE_SKELETON (iface_transient));
+  g_dbus_object_manager_server_export (mock->object_manager, G_DBUS_OBJECT_SKELETON (obj_transient));
+  g_dbus_object_manager_server_unexport (mock->object_manager, OBJECT_PATH "/Call/2");
+
+  /* Export Call/3 and wait for it to become active */
+  id_active = g_signal_connect (cm, "notify::active-call", G_CALLBACK (t2_on_active_call_changed), loop);
+  obj_kept = phosh_dbus_object_skeleton_new (OBJECT_PATH "/Call/3");
+  iface_kept = phosh_dbus_calls_call_skeleton_new ();
+  phosh_dbus_calls_call_set_state (iface_kept, PHOSH_CALL_STATE_ACTIVE);
+  g_dbus_object_skeleton_add_interface (G_DBUS_OBJECT_SKELETON (obj_kept),
+                                        G_DBUS_INTERFACE_SKELETON (iface_kept));
+  g_dbus_object_manager_server_export (mock->object_manager, G_DBUS_OBJECT_SKELETON (obj_kept));
+  g_main_loop_run (loop);
+  g_signal_handler_disconnect (cm, id_active);
+
+  g_assert_cmpstr (phosh_calls_manager_get_active_call_handle (cm), ==, OBJECT_PATH "/Call/3");
+  g_assert_null (phosh_calls_manager_get_call (cm, OBJECT_PATH "/Call/2"));
+
+  calls_mock_dispose (mock);
+}
+
+
+/* t4: test_phosh_calls_dispose_cancels_inflight */
+
+static void
+test_phosh_calls_dispose_cancels_inflight (PhoshTestFullShellFixture *fixture, gconstpointer unused)
+{
+  PhoshCallsManager *cm;
+
+  g_assert_nonnull (g_async_queue_timeout_pop (fixture->queue, POP_TIMEOUT));
+
+  cm = phosh_calls_manager_new ();
+  /* Let PhoshManager idle_init start phosh_dbus_object_manager_client_new_for_bus */
+  while (g_main_context_pending (NULL))
+    g_main_context_iteration (NULL, FALSE);
+
+  g_assert_finalize_object (cm);
+
+  while (g_main_context_pending (NULL))
+    g_main_context_iteration (NULL, FALSE);
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -207,6 +280,8 @@ main (int argc, char *argv[])
 
   PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/calls-manager/present", cfg, test_phosh_calls_present);
   PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/calls-manager/incoming", cfg, test_phosh_calls_incoming);
+  PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/calls-manager/rapid-add-remove", cfg, test_phosh_calls_rapid_add_remove);
+  PHOSH_FULL_SHELL_TEST_ADD ("/phosh/dbus/calls-manager/dispose-cancels-inflight", cfg, test_phosh_calls_dispose_cancels_inflight);
 
   return g_test_run ();
 }

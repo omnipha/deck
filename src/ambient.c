@@ -285,18 +285,6 @@ update_auto_brightness_enabled (PhoshAmbient *self)
 }
 
 
-static PhoshAmbient *
-ambient_take_weak_ref (gpointer user_data)
-{
-  GWeakRef *weak_self = user_data;
-  PhoshAmbient *self = g_weak_ref_get (weak_self);
-
-  g_weak_ref_clear (weak_self);
-  g_free (weak_self);
-  return self;
-}
-
-
 static gboolean
 ambient_log_async_error (const char *action, GError *err)
 {
@@ -317,7 +305,7 @@ static void
 on_ambient_claimed (GObject *source_object, GAsyncResult *res, gpointer user_data)
 {
   PhoshDBusSensorProxy *proxy = PHOSH_DBUS_SENSOR_PROXY (source_object);
-  g_autoptr (PhoshAmbient) self = ambient_take_weak_ref (user_data);
+  g_autoptr (PhoshAmbient) self = phosh_weak_ref_take (user_data);
   g_autoptr (GError) err = NULL;
   gboolean success;
 
@@ -346,7 +334,7 @@ static void
 on_ambient_released (GObject *source_object, GAsyncResult *res, gpointer user_data)
 {
   PhoshDBusSensorProxy *proxy = PHOSH_DBUS_SENSOR_PROXY (source_object);
-  g_autoptr (PhoshAmbient) self = ambient_take_weak_ref (user_data);
+  g_autoptr (PhoshAmbient) self = phosh_weak_ref_take (user_data);
   g_autoptr (GError) err = NULL;
   gboolean success;
 
@@ -380,8 +368,7 @@ phosh_ambient_claim_light (PhoshAmbient *self, gboolean claim)
   if (claim == !!self->claimed)
     return;
 
-  weak_self = g_new0 (GWeakRef, 1);
-  g_weak_ref_init (weak_self, self);
+  weak_self = phosh_weak_ref_new (self);
 
   g_debug ("Claiming sensor: %d", claim);
   if (claim) {

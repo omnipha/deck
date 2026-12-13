@@ -191,7 +191,7 @@ remove_from_known_players (PhoshMprisManager *self, const char *name)
 static void
 on_attach_player_ready (GObject *source_object, GAsyncResult *res, gpointer user_data)
 {
-  PhoshMprisManager *self = PHOSH_MPRIS_MANAGER (user_data);
+  g_autoptr (PhoshMprisManager) self = phosh_weak_ref_take (user_data);
   g_autoptr (PhoshDBusMediaPlayer2Player) player = NULL;
   g_autoptr (GError) err = NULL;
 
@@ -201,9 +201,13 @@ on_attach_player_ready (GObject *source_object, GAsyncResult *res, gpointer user
       return;
 
     phosh_async_error_warn (err, "Failed to get player");
-    phosh_mpris_manager_set_player (self, NULL);
+    if (self)
+      phosh_mpris_manager_set_player (self, NULL);
     return;
   }
+
+  if (!self)
+    return;
 
   g_return_if_fail (PHOSH_IS_MPRIS_MANAGER (self));
 
@@ -215,7 +219,7 @@ on_attach_player_ready (GObject *source_object, GAsyncResult *res, gpointer user
 static void
 on_attach_mpris_ready (GObject *source_object, GAsyncResult *res, gpointer user_data)
 {
-  PhoshMprisManager *self = PHOSH_MPRIS_MANAGER (user_data);
+  g_autoptr (PhoshMprisManager) self = phosh_weak_ref_take (user_data);
   PhoshDBusMediaPlayer2 *mpris;
   g_autoptr (GError) err = NULL;
   gboolean can_raise;
@@ -224,6 +228,11 @@ on_attach_mpris_ready (GObject *source_object, GAsyncResult *res, gpointer user_
   /* Missing mpris interface is not fatal */
   if (mpris == NULL) {
     phosh_async_error_warn (err, "Failed to get player");
+    return;
+  }
+
+  if (!self) {
+    g_object_unref (mpris);
     return;
   }
 
@@ -254,7 +263,7 @@ attach_player (PhoshMprisManager *self, const char *name)
                                                      MPRIS_OBJECT_PATH,
                                                      self->cancel,
                                                      on_attach_player_ready,
-                                                     self);
+                                                     phosh_weak_ref_new (self));
 
   /* The player base interface to e.g. raise the player */
   phosh_dbus_media_player2_proxy_new_for_bus (G_BUS_TYPE_SESSION,
@@ -263,7 +272,7 @@ attach_player (PhoshMprisManager *self, const char *name)
                                               MPRIS_OBJECT_PATH,
                                               self->cancel,
                                               on_attach_mpris_ready,
-                                              self);
+                                              phosh_weak_ref_new (self));
 }
 
 
@@ -283,7 +292,7 @@ is_valid_player (const char *bus_name)
 static void
 find_player_done (GObject *source_object, GAsyncResult *res, gpointer user_data)
 {
-  PhoshMprisManager *self = PHOSH_MPRIS_MANAGER (user_data);
+  g_autoptr (PhoshMprisManager) self = phosh_weak_ref_take (user_data);
   g_autoptr (GVariant) result = NULL;
   g_autoptr (GVariant) names = NULL;
   g_autoptr (GError) err = NULL;
@@ -298,9 +307,14 @@ find_player_done (GObject *source_object, GAsyncResult *res, gpointer user_data)
 
     phosh_async_error_warn (err, "Failed to list bus names to find mpris player");
 
-    phosh_mpris_manager_set_player (self, NULL);
+    if (self)
+      phosh_mpris_manager_set_player (self, NULL);
     return;
   }
+
+  if (!self)
+    return;
+
   g_return_if_fail (PHOSH_IS_MPRIS_MANAGER (self));
   g_return_if_fail (G_IS_DBUS_CONNECTION (self->session_bus));
 
@@ -340,7 +354,7 @@ find_player (PhoshMprisManager *self)
                           1000,
                           self->cancel,
                           find_player_done,
-                          self);
+                          phosh_weak_ref_new (self));
 }
 
 
@@ -380,13 +394,18 @@ on_dbus_name_owner_changed (GDBusConnection *connection,
 static void
 on_bus_get_finished (GObject *source_object, GAsyncResult *res, gpointer user_data)
 {
-  PhoshMprisManager *self = PHOSH_MPRIS_MANAGER (user_data);
+  g_autoptr (PhoshMprisManager) self = phosh_weak_ref_take (user_data);
   g_autoptr (GError) err = NULL;
   GDBusConnection *session_bus;
 
   session_bus = g_bus_get_finish (res, &err);
   if (session_bus == NULL) {
     phosh_async_error_warn (err, "Failed to attach to session bus");
+    return;
+  }
+
+  if (!self) {
+    g_object_unref (session_bus);
     return;
   }
 
@@ -418,7 +437,7 @@ phosh_mpris_manager_init (PhoshMprisManager *self)
   g_bus_get (G_BUS_TYPE_SESSION,
              self->cancel,
              on_bus_get_finished,
-             self);
+             phosh_weak_ref_new (self));
 }
 
 
