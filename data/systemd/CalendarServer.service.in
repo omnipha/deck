@@ -1,0 +1,9 @@
+[Unit]
+Description=Deck Calendar Server
+PartOf=graphical-session.target
+After=evolution-calendar-factory.service
+
+[Service]
+Type=dbus
+BusName=@app_id@.CalendarServer
+ExecStart=@libexecdir@/@shell@-calendar-server

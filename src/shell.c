@@ -696,8 +696,8 @@ phosh_shell_dispose (GObject *object)
   g_clear_object (&priv->mount_manager);
   g_clear_object (&priv->battery_manager);
   g_clear_object (&priv->bt_manager);
-  g_clear_object (&priv->feedback_manager);
   g_clear_object (&priv->notify_manager);
+  g_clear_object (&priv->feedback_manager);
   g_clear_object (&priv->screen_saver_manager);
   g_clear_object (&priv->polkit_auth_agent);
   g_clear_object (&priv->wifi_manager);

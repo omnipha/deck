@@ -1,3 +1,4 @@
 [D-BUS Service]
 Name=@app_id@.CalendarServer
 Exec=@libexecdir@/@shell@-calendar-server
+SystemdService=@app_id@.CalendarServer.service

@@ -192,10 +192,11 @@ phosh_background_cache_remove (PhoshBackgroundCache *self, GFile *file)
   gboolean success;
 
   g_return_if_fail (PHOSH_IS_BACKGROUND_CACHE (self));
+  g_return_if_fail (G_IS_FILE (file));
 
   success = g_hash_table_remove (self->background_images, file);
   if (!success)
-    g_warning ("'%s' not found in cache", g_file_peek_path (file));
+    g_debug ("'%s' not found in cache", g_file_peek_path (file));
 }
 
 /**

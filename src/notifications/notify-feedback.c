@@ -53,7 +53,8 @@ G_DEFINE_TYPE (PhoshNotifyFeedback, phosh_notify_feedback, G_TYPE_OBJECT)
 static void
 end_notify_feedback (PhoshNotifyFeedback *self)
 {
-  g_return_if_fail (lfb_is_initted ());
+  if (!lfb_is_initted ())
+    return;
 
   if (self->active_event && lfb_event_get_state (self->active_event) == LFB_EVENT_STATE_RUNNING)
     lfb_event_end_feedback_async (self->active_event, NULL, NULL, NULL);
@@ -193,7 +194,8 @@ maybe_trigger_feedback (PhoshNotifyFeedback     *self,
     gboolean ret = FALSE;
 
     g_return_val_if_fail (PHOSH_IS_NOTIFICATION (noti), FALSE);
-    g_return_val_if_fail (lfb_is_initted (), FALSE);
+    if (!lfb_is_initted ())
+      return FALSE;
 
     info = phosh_notification_get_app_info (noti);
     if (info)
@@ -404,7 +406,7 @@ phosh_notify_feedback_dispose (GObject *object)
 
   g_clear_object (&self->settings);
 
-  if (self->inactive_event && self->active_event) {
+  if (self->inactive_event || self->active_event) {
     end_notify_feedback (self);
     g_clear_object (&self->active_event);
     g_clear_object (&self->inactive_event);

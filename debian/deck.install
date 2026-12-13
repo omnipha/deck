@@ -2,6 +2,7 @@ usr/bin/deck-session
 usr/lib/systemd/user/gnome-session@deck.target.d/session.conf
 usr/lib/systemd/user/deck.service
 usr/lib/systemd/user/deck.target
+usr/lib/systemd/user/mobi.phosh.Shell.CalendarServer.service
 usr/lib/systemd/user/mobi.phosh.Shell.service
 usr/lib/systemd/user/mobi.phosh.Shell.target
 usr/libexec/deck
