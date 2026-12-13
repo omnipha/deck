@@ -144,6 +144,7 @@ tests_unit = [
   'udev-manager',
   'util',
   'wall-clock',
+  'wifi-manager',
 ]
 
 tests_searchd = ['search-result-meta', 'search-source', 'search-provider']

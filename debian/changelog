@@ -1,3 +1,15 @@
+deck (0.59.0-1omnipha14) trixie; urgency=medium
+
+  * Fall back to nl80211 (NL80211_CMD_GET_INTERFACE / GET_STATION) and
+    sysfs flags/carrier/rfkill in PhoshWifiManager when NetworkManager is
+    not running on the system D-Bus, so PhoshWifiInfo and Quick Settings
+    display live WLAN presence, enabled state, signal icon, and SSID on
+    systems using standalone wpa_supplicant (omnipha/linux-qualcomm-sm8350#46).
+  * Add /phosh/wifi-manager/nl80211-fallback unit test in
+    tests/test-wifi-manager.c.
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Sun, 13 Dec 2026 13:02:00 +0000
+
 deck (0.59.0-1omnipha13) trixie; urgency=medium
 
   * Unfold PhoshHome on panels_create() when zero toplevels exist and clear
