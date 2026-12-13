@@ -1,0 +1,39 @@
+# Mobile defaults for Debian's /usr/bin/chromium wrapper on the
+# deck/keel/rudder console-ui stack (POSIX sh, sourced by /usr/bin/chromium).
+#
+# Note: /usr/bin/chromium executes `$LIBDIR/$APPNAME $CHROMIUM_FLAGS "$@"`
+# unquoted, so flags placed here must not contain spaces. The mobile
+# User-Agent flag (which contains spaces) is supplied by
+# /usr/local/bin/omnipha-browser.
+
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3"
+fi
+
+# Always enable loopback-only CDP on port 9222 with an explicit non-default
+# user-data-dir (Chromium 136+ ignores --remote-debugging-port on the default
+# ~/.config/chromium directory). --remote-debugging-address stays unset so
+# DevTools binds only to 127.0.0.1.
+OMNIPHA_CHROMIUM_DATA_DIR="${OMNIPHA_CHROMIUM_DATA_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/chromium-omnipha}"
+export OMNIPHA_CHROMIUM_DATA_DIR
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --remote-debugging-port=9222 --user-data-dir=$OMNIPHA_CHROMIUM_DATA_DIR"
+
+# Touch-friendly top chrome, touch events, overscroll/pull-to-refresh,
+# smooth scrolling, and directional touch text selection handles.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --top-chrome-touch-ui=enabled --touch-events=enabled --overscroll-history-navigation=1 --pull-to-refresh=1 --enable-smooth-scrolling --touch-selection-strategy=direction"
+
+# Zero-copy GPU raster tile uploads on Panfrost + readable minimum font floor
+# (alongside keel scale=3 -> dpr=3) without multiplying devicePixelRatio.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --enable-zero-copy --blink-settings=textAutosizingEnabled=true,minimumFontSize=12"
+
+# Suppress first-run prompts and avoid blocking on an uninitialized GNOME
+# Keyring modal under passwordless greetd autologin sessions.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-first-run --password-store=basic"
+
+# Cap renderer proliferation across lower-RAM mobile targets without forcing
+# --enable-low-end-device-mode (which degrades tile rasterization to 16-bit).
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --renderer-process-limit=3 --process-per-site"
+
+# Route WebRTC camera enumeration/capture through PipeWire + libcamera SoftISP
+# rather than raw V4L2 Bayer capture nodes (disabled by default in Chromium 156).
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --enable-features=WebRtcPipeWireCamera"

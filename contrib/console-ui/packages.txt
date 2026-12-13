@@ -1,0 +1,3 @@
+# Shared Debian trixie packages for the console-ui profile
+# (deck + keel + rudder stack; Chromium is the sole browser).
+chromium

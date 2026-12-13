@@ -1,0 +1,8 @@
+{
+  "BookmarkBarEnabled": false,
+  "BrowserSignin": 0,
+  "DefaultBrowserSettingEnabled": false,
+  "DownloadDirectory": "${user_home}/Downloads",
+  "HighEfficiencyModeEnabled": true,
+  "SyncDisabled": true
+}

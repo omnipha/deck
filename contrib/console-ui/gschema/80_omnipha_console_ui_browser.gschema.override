@@ -1,0 +1,6 @@
+[mobi.phosh.shell:Phosh]
+favorites=['org.gnome.Calls.desktop', 'sm.puri.Chatty.desktop', 'org.gnome.Console.desktop', 'org.gnome.Settings.desktop', 'org.gnome.Nautilus.desktop', 'chromium.desktop']
+force-adaptive=['chromium.desktop']
+
+[sm.puri.phoc]
+scale-to-fit=true
