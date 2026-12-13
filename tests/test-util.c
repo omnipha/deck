@@ -237,6 +237,22 @@ test_phosh_dbus_proxy_release_sync (void)
 }
 
 
+static void
+test_phosh_get_desktop_app_info_for_app_id_lowercase (void)
+{
+  g_autoptr (GDesktopAppInfo) direct = NULL;
+  g_autoptr (GDesktopAppInfo) rev_dns = NULL;
+
+  direct = phosh_get_desktop_app_info_for_app_id ("Demo-Lowercase");
+  g_assert_nonnull (direct);
+  g_assert_cmpstr (g_app_info_get_id (G_APP_INFO (direct)), ==, "demo-lowercase.desktop");
+
+  rev_dns = phosh_get_desktop_app_info_for_app_id ("org.example.Demo-Lowercase");
+  g_assert_nonnull (rev_dns);
+  g_assert_cmpstr (g_app_info_get_id (G_APP_INFO (rev_dns)), ==, "demo-lowercase.desktop");
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -252,6 +268,8 @@ main (int argc, char *argv[])
                    test_phosh_util_settings_panel_ui_actions);
   g_test_add_func ("/phosh/util/dbus-proxy-release-sync",
                    test_phosh_dbus_proxy_release_sync);
+  g_test_add_func ("/phosh/util/desktop-app-info-lowercase",
+                   test_phosh_get_desktop_app_info_for_app_id_lowercase);
 
   return g_test_run ();
 }
