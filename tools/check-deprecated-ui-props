@@ -14,11 +14,47 @@ for tag in expand margin margin-left margin-right; do
   fi
 done
 
+shopt -s globstar nullglob
+
 printf "\nChecking for deprecated <packing> attributes\n"
 DEPRECATED_PACKING_ATTRIBUTES="expand fill halign hexpand valign vexpand position"
-XPATH="count(//packing/property[contains('$DEPRECATED_PACKING_ATTRIBUTES', @name)])"
 for file in "$ROOT"/src/ui/*.ui "$ROOT"/plugins/**/*.ui; do
-  count=$(xmlstarlet sel -t -v "$XPATH" "$file")
+  count=$(awk -v attrs="$DEPRECATED_PACKING_ATTRIBUTES" '
+    BEGIN {
+      RS = "<"
+      n = split(attrs, arr, " ")
+      for (i = 1; i <= n; i++) bad[arr[i]] = 1
+      in_packing = 0
+      in_comment = 0
+      count = 0
+    }
+    NR == 1 { next }
+    {
+      if (in_comment) {
+        if ($0 ~ /-->/) in_comment = 0
+        next
+      }
+      if ($0 ~ /^!--/) {
+        if ($0 !~ /-->/) in_comment = 1
+        next
+      }
+      if ($0 ~ /^packing([ \t\r\n>]|$)/) {
+        in_packing = 1
+        next
+      }
+      if ($0 ~ /^\/packing([ \t\r\n>]|$)/) {
+        in_packing = 0
+        next
+      }
+      if (in_packing && $0 ~ /^property[ \t\r\n]/) {
+        if (match($0, /name=["\x27][^"\x27]*["\x27]/)) {
+          prop = substr($0, RSTART + 6, RLENGTH - 7)
+          if (prop in bad) count++
+        }
+      }
+    }
+    END { print count }
+  ' "$file")
   if [[ $count != "0" ]]; then
     echo "${file} uses deprecated <packing> attributes"
     ret=1
