@@ -7,6 +7,8 @@
  * Author: Guido Günther <agx@sigxcpu.org>
  */
 
+#include <locale.h>
+
 #include "phosh-config.h"
 #include "phosh-gnome-shell-dbus.h"
 #include "phosh-screenshot-dbus.h"
@@ -790,6 +792,12 @@ int
 main (int argc, char *argv[])
 {
   g_autoptr (PhoshTestFullShellFixtureCfg) cfg = NULL;
+  const char *lc_all = g_getenv ("LC_ALL");
+
+  if (lc_all && *lc_all && !setlocale (LC_ALL, lc_all)) {
+    g_message ("Skipping screenshot test: locale '%s' not generated on host", lc_all);
+    return 77;
+  }
 
   g_test_init (&argc, &argv, NULL);
 
