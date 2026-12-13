@@ -14,9 +14,7 @@ import unittest
 
 SCRIPT_PATH = pathlib.Path(__file__).with_name("check-screenshot-locale.py")
 
-spec = importlib.util.spec_from_file_location(
-    "check_screenshot_locale", SCRIPT_PATH
-)
+spec = importlib.util.spec_from_file_location("check_screenshot_locale", SCRIPT_PATH)
 assert spec is not None and spec.loader is not None
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
