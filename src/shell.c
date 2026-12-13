@@ -522,6 +522,12 @@ panels_create (PhoshShell *self)
                             app_grid,
                             "filter-adaptive",
                             G_BINDING_SYNC_CREATE | G_BINDING_INVERT_BOOLEAN);
+
+    if (priv->toplevel_manager &&
+        !phosh_toplevel_manager_get_num_toplevels (priv->toplevel_manager))
+      phosh_home_set_state (PHOSH_HOME (priv->home), PHOSH_HOME_STATE_UNFOLDED);
+
+    on_home_state_changed (self, NULL, PHOSH_HOME (priv->home));
   }
 }
 
@@ -533,6 +539,7 @@ panels_dispose (PhoshShell *self)
 
   g_clear_pointer (&priv->top_panel, phosh_cp_widget_destroy);
   g_clear_pointer (&priv->home, phosh_cp_widget_destroy);
+  phosh_shell_set_state (self, PHOSH_STATE_OVERVIEW, FALSE);
 }
 
 
