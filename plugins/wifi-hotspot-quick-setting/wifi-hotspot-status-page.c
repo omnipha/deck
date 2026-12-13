@@ -346,10 +346,13 @@ on_turn_on_clicked (PhoshWifiHotspotStatusPage *self)
 {
   gboolean wifi_disabled = !phosh_wifi_manager_get_enabled (self->wifi);
 
-  if (wifi_disabled)
+  if (wifi_disabled) {
+    g_message ("Wi-Fi hotspot status-page clicked (%s): enabling WirelessEnabled",
+               G_OBJECT_TYPE_NAME (self));
     phosh_wifi_manager_set_enabled (self->wifi, TRUE);
-  else
+  } else {
     phosh_wifi_manager_set_hotspot_master (self->wifi, TRUE);
+  }
 }
 
 
