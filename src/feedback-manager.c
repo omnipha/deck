@@ -204,7 +204,12 @@ phosh_feedback_manager_finalize (GObject *object)
   PhoshFeedbackManager *self = PHOSH_FEEDBACK_MANAGER (object);
 
   if (self->inited) {
-    g_signal_handlers_disconnect_by_data (lfb_get_proxy (), self);
+    LfbGdbusFeedback *proxy = lfb_get_proxy ();
+
+    if (proxy) {
+      g_signal_handlers_disconnect_by_data (proxy, self);
+      g_dbus_proxy_set_default_timeout (G_DBUS_PROXY (proxy), 500);
+    }
     lfb_uninit ();
     self->inited = FALSE;
   }
