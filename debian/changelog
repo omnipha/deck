@@ -1,3 +1,17 @@
+deck (0.59.0-1omnipha13) trixie; urgency=medium
+
+  * Unfold PhoshHome on panels_create() when zero toplevels exist and clear
+    PHOSH_STATE_OVERVIEW on panels_dispose(), preventing empty wallpaper-only
+    homescreen after output off/on transitions (omnipha/deck#51).
+  * Add firefox-esr.desktop, org.gnome.Calendar.desktop,
+    org.gnome.Loupe.desktop, org.gnome.Music.desktop, and
+    org.gnome.Totem.desktop to force-adaptive defaults so they appear under
+    app-filter-mode=['adaptive'] (omnipha/deck#51).
+  * Add /phosh/shell/overview-unfolds-after-output-toggle regression test in
+    tests/test-shell.c.
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Sun, 13 Dec 2026 12:38:00 +0000
+
 deck (0.59.0-1omnipha12) trixie; urgency=medium
 
   * Log NM WirelessEnabled toggles with UI source widget context in
