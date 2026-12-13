@@ -135,6 +135,7 @@ install_data(
 )
 install_symlink('phoc.ini', install_dir: pkgdatadir, pointing_to: 'keel.ini')
 install_data(
+  'gmobile/display-panels/samsung,beyond2lte.json',
   'gmobile/display-panels/samsung,p3s.json',
   install_dir: datadir / 'gmobile' / 'display-panels',
 )
