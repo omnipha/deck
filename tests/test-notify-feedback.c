@@ -105,6 +105,24 @@ test_phosh_notify_feedback_find_event_active (void)
 }
 
 
+static void
+test_phosh_notify_feedback_dispose_single_event (void)
+{
+  g_autoptr (PhoshNotificationList) list = phosh_notification_list_new ();
+  PhoshNotifyFeedback *notify_feedback = phosh_notify_feedback_new (list);
+  LfbEvent *event = lfb_event_new ("notification-new-generic");
+
+  g_assert_false (lfb_is_initted ());
+  g_set_object (&notify_feedback->active_event, event);
+  g_object_add_weak_pointer (G_OBJECT (event), (gpointer *)&event);
+  g_object_unref (event);
+  g_assert_nonnull (event);
+
+  g_assert_finalize_object (notify_feedback);
+  g_assert_null (event);
+}
+
+
 int
 main (int argc, char **argv)
 {
@@ -116,6 +134,8 @@ main (int argc, char **argv)
                    test_phosh_notify_feedback_find_event_inactive);
   g_test_add_func ("/phosh/notifyfeedback/find-event-active",
                    test_phosh_notify_feedback_find_event_active);
+  g_test_add_func ("/phosh/notifyfeedback/dispose-single-event",
+                   test_phosh_notify_feedback_dispose_single_event);
 
   return g_test_run ();
 }

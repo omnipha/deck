@@ -30,6 +30,18 @@ configure_file(
   install: true,
 )
 
+calserviceconf = configuration_data()
+calserviceconf.set('app_id', app_id)
+calserviceconf.set('shell', meson.project_name())
+calserviceconf.set('libexecdir', libexecdir)
+configure_file(
+  input: 'CalendarServer.service.in',
+  output: app_id + '.CalendarServer.service',
+  install_dir: systemduserdir,
+  configuration: calserviceconf,
+  install: true,
+)
+
 install_data('deck.target', 'mobi.phosh.OSK.target', install_dir: systemduserdir)
 install_symlink(
   'mobi.phosh.Shell.service',

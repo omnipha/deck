@@ -9,6 +9,7 @@
 #include "testlib-compositor.h"
 
 #include "background.h"
+#include "background-cache.h"
 
 #include <gdesktop-enums.h>
 
@@ -67,6 +68,18 @@ test_background_new (Fixture *fixture, gconstpointer unused)
   gtk_widget_destroy (background);
 }
 
+
+static void
+test_background_cache_remove_missing (void)
+{
+  g_autoptr (PhoshBackgroundCache) cache = g_object_ref (phosh_background_cache_get_default ());
+  g_autoptr (GFile) missing = g_file_new_for_path ("/nonexistent-background.svg");
+
+  /* Removing an uncached or already-evicted entry must not emit a warning */
+  phosh_background_cache_remove (cache, missing);
+  phosh_background_cache_remove (cache, missing);
+}
+
 int
 main (int   argc,
       char *argv[])
@@ -75,6 +88,8 @@ main (int   argc,
 
   g_test_add ("/phosh/background/new", Fixture, NULL,
               compositor_setup, test_background_new, compositor_teardown);
+  g_test_add_func ("/phosh/background/cache-remove-missing",
+                   test_background_cache_remove_missing);
 
   return g_test_run ();
 }
