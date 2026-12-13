@@ -43,9 +43,7 @@ def locale_in_list(target: str, available: Iterable[str]) -> bool:
     return False
 
 
-def is_locale_available(
-    target: str, available: Optional[Iterable[str]] = None
-) -> bool:
+def is_locale_available(target: str, available: Optional[Iterable[str]] = None) -> bool:
     """Return True when target is supported by the host C library."""
     if not target or not target.strip():
         return False
