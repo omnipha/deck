@@ -147,6 +147,16 @@ tests_unit = [
   'wifi-manager',
 ]
 
+python3 = find_program('python3')
+test(
+  'screenshot-locale-check',
+  python3,
+  args: [files('test-screenshot-locale.py')],
+  env: test_env_unit,
+  suite: ['unit'],
+  is_parallel: true,
+)
+
 tests_searchd = ['search-result-meta', 'search-source', 'search-provider']
 
 tests_phoc = [
@@ -297,22 +307,39 @@ if run_phoc_tests
     dependencies: [phosh_static_lib_dep, testlib_dep],
   )
   foreach lang : screenshot_langs
-    lang_env = test_env_phoc
-    lang_env.set('LANGUAGE', lang)
-    lang_env.set('LC_ALL', lang)
-    lang_env.set('PHOSH_TEST_TYPE', lang)
-    lang_env.set(
-      'XDG_DATA_HOME',
-      '@0@/user/share/'.format(meson.current_source_dir()),
+    locale_check = run_command(
+      python3,
+      files('check-screenshot-locale.py'),
+      '--check',
+      lang,
+      check: false,
     )
-    test(
-      'screenshots-@0@'.format(lang),
-      t,
-      env: lang_env,
-      suite: ['screenshots'],
-      depends: [compiled_schemas],
-      timeout: 60,
-    )
+    if locale_check.returncode() == 0
+      lang_env = test_env_phoc
+      lang_env.set('LANGUAGE', lang)
+      lang_env.set('LC_ALL', lang)
+      lang_env.set('PHOSH_TEST_TYPE', lang)
+      lang_env.set(
+        'XDG_DATA_HOME',
+        '@0@/user/share/'.format(meson.current_source_dir()),
+      )
+      test(
+        'screenshots-@0@'.format(lang),
+        t,
+        env: lang_env,
+        suite: ['screenshots'],
+        depends: [compiled_schemas],
+        timeout: 60,
+      )
+    else
+      message('Skipping screenshots-@0@: locale not generated on host'.format(lang))
+      test(
+        'screenshots-@0@'.format(lang),
+        python3,
+        args: [files('check-screenshot-locale.py'), '--skip', lang],
+        suite: ['screenshots'],
+      )
+    endif
   endforeach
 
   what = 'high-contrast'
@@ -401,10 +428,12 @@ black = find_program('black', required: false)
 ruff = find_program('ruff', required: false)
 
 pyfiles = files(
+  'check-screenshot-locale.py',
   'integration/__init__.py',
   'integration/test_dbus.py',
   'integration/test_output.py',
   'mock-mm-nm.py',
+  'test-screenshot-locale.py',
 )
 
 foreach pyfile : pyfiles
