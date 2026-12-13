@@ -35,8 +35,17 @@ On an installed system: `systemctl start deck` (runs as uid 1000).
 
 ## Layout
 
-- `src/` shell code, `plugins/` shell plugins, `data/` schemas and assets, `debian/` packaging.
+- `src/` shell code, `plugins/` shell plugins, `data/` schemas and assets, `contrib/console-ui/` shared mobile Chromium setup, `debian/` packaging.
 - Requires meson >= 1.7.0.
+
+## Shared browser setup (`console-ui`)
+
+`deck`, `keel`, and `rudder` ship no browser; devices running the `console-ui` stack install Debian's `chromium` as the sole browser and apply the shared mobile configuration in [`contrib/console-ui/`](contrib/console-ui/README.md) (Wayland + `zwp_text_input_v3` OSK, touch UI, loopback CDP on `127.0.0.1:9222` with shared profile, mobile User-Agent, `WebRtcPipeWireCamera`, desktop entry, MIME handlers, recommended policies, and GSchema overrides):
+
+```sh
+sudo apt-get update && sudo apt-get install -y --no-install-recommends chromium
+sudo ./contrib/console-ui/install-console-ui-browser
+```
 
 ## License
 

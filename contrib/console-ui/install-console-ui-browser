@@ -1,0 +1,54 @@
+#!/bin/sh
+# Install the shared console-ui mobile Chromium configuration for any device
+# using the deck/keel/rudder stack (omnipha/images#106, #109).
+set -eu
+umask 022
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+install -D -m 0644 "$SCRIPT_DIR/chromium/60-omnipha-mobile" /etc/chromium.d/60-omnipha-mobile
+install -D -m 0644 "$SCRIPT_DIR/chromium/50-omnipha-mobile.json" /etc/chromium/policies/recommended/50-omnipha-mobile.json
+install -D -m 0755 "$SCRIPT_DIR/chromium/omnipha-browser" /usr/local/bin/omnipha-browser
+install -D -m 0644 "$SCRIPT_DIR/chromium/chromium.desktop" /usr/local/share/applications/chromium.desktop
+
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/local/share/applications || true
+fi
+
+# Merge default http/https/html handlers into /etc/xdg/mimeapps.list without
+# clobbering existing device media associations.
+python3 - "$SCRIPT_DIR/mimeapps.list" /etc/xdg/mimeapps.list <<'PY'
+import configparser
+import pathlib
+import sys
+
+src_path = pathlib.Path(sys.argv[1])
+dst_path = pathlib.Path(sys.argv[2])
+
+src = configparser.ConfigParser(interpolation=None)
+src.optionxform = str
+src.read(src_path, encoding="utf-8")
+
+dst = configparser.ConfigParser(interpolation=None)
+dst.optionxform = str
+if dst_path.exists():
+    dst.read(dst_path, encoding="utf-8")
+
+for section in src.sections():
+    if not dst.has_section(section):
+        dst.add_section(section)
+    for k, v in src.items(section):
+        dst.set(section, k, v)
+
+dst_path.parent.mkdir(parents=True, exist_ok=True)
+with dst_path.open("w", encoding="utf-8") as fh:
+    dst.write(fh, space_around_delimiters=False)
+PY
+
+if [ -d /usr/local/share/glib-2.0/schemas ]; then
+    install -D -m 0644 "$SCRIPT_DIR/gschema/80_omnipha_console_ui_browser.gschema.override" \
+        /usr/local/share/glib-2.0/schemas/80_omnipha_console_ui_browser.gschema.override
+    if command -v glib-compile-schemas >/dev/null 2>&1; then
+        glib-compile-schemas /usr/local/share/glib-2.0/schemas
+    fi
+fi

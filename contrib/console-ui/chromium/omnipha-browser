@@ -1,0 +1,43 @@
+#!/bin/sh
+# Mobile launcher wrapper for Chromium on the deck/keel/rudder stack.
+# Wayland, IME (text-input-v3), touch UI, password-store, and process limits
+# come from /etc/chromium.d/60-omnipha-mobile via /usr/bin/chromium.
+# This wrapper adds a quoted mobile User-Agent string (matching the
+# mobile-config-firefox convention of keeping Linux/<arch> + Mobile token)
+# and passes loopback CDP + explicit --user-data-dir safely quoted before
+# delegating to /usr/bin/chromium.
+set -eu
+
+ARCH=$(uname -m)
+CHROME_MAJOR=$(dpkg-query -W -f='${Version}' chromium 2>/dev/null | sed 's/^\([0-9]*\).*/\1/' || true)
+case "$CHROME_MAJOR" in
+    ''|*[!0-9]*) CHROME_MAJOR=156 ;;
+esac
+
+UA="Mozilla/5.0 (X11; Linux ${ARCH}; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Mobile Safari/537.36"
+
+OMNIPHA_CHROMIUM_DATA_DIR="${OMNIPHA_CHROMIUM_DATA_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/chromium-omnipha}"
+export OMNIPHA_CHROMIUM_DATA_DIR
+
+has_user_data_dir=0
+has_debug_port=0
+for arg in "$@"; do
+    case "$arg" in
+        --temp-profile|--user-data-dir|--user-data-dir=*)
+            has_user_data_dir=1
+            ;;
+        --remote-debugging-port|--remote-debugging-port=*)
+            has_debug_port=1
+            ;;
+    esac
+done
+
+set -- --user-agent="$UA" "$@"
+if [ "$has_debug_port" -eq 0 ]; then
+    set -- --remote-debugging-port=9222 "$@"
+fi
+if [ "$has_user_data_dir" -eq 0 ]; then
+    set -- "--user-data-dir=$OMNIPHA_CHROMIUM_DATA_DIR" "$@"
+fi
+
+exec /usr/bin/chromium "$@"
