@@ -124,10 +124,13 @@ on_placeholder_clicked (PhoshWifiStatusPage *self, GtkWidget *widget)
   gboolean wifi_disabled = !phosh_wifi_manager_get_enabled (self->wifi);
   gboolean hotspot_enabled = phosh_wifi_manager_is_hotspot_master (self->wifi);
 
-  if (wifi_disabled)
+  if (wifi_disabled) {
+    g_message ("Wi-Fi status-page placeholder clicked (%s): enabling WirelessEnabled",
+               G_OBJECT_TYPE_NAME (widget));
     phosh_wifi_manager_set_enabled (self->wifi, TRUE);
-  else if (hotspot_enabled)
+  } else if (hotspot_enabled) {
     phosh_wifi_manager_set_hotspot_master (self->wifi, FALSE);
+  }
 }
 
 

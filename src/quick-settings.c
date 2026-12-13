@@ -74,6 +74,10 @@ on_wifi_clicked (PhoshQuickSettings *self, PhoshQuickSetting *child)
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (manager));
 
   enabled = phosh_wifi_manager_get_enabled (manager);
+  g_message ("Wi-Fi quick-setting clicked (%s): toggling WirelessEnabled %s -> %s",
+             G_OBJECT_TYPE_NAME (child),
+             enabled ? "true" : "false",
+             !enabled ? "true" : "false");
   phosh_wifi_manager_set_enabled (manager, !enabled);
 }
 

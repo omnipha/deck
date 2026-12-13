@@ -1255,6 +1255,7 @@ phosh_wifi_manager_set_enabled (PhoshWifiManager *self, gboolean enabled)
 
   g_return_if_fail (NM_IS_CLIENT (self->nmclient));
 
+  g_message ("Setting NM WirelessEnabled=%s", enabled ? "true" : "false");
   nm_client_dbus_set_property (self->nmclient,
                                NM_DBUS_PATH,
                                NM_DBUS_INTERFACE,
