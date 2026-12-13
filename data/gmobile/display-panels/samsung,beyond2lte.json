@@ -1,0 +1,14 @@
+{
+  "name": "Samsung Galaxy S10+",
+  "x-res": 1440,
+  "y-res": 3040,
+  "border-radius": 120,
+  "width": 70,
+  "height": 147,
+  "cutouts": [
+    {
+      "name": "camera-pill",
+      "path": "M 1220,38 L 1340,38 A 48,48 0 0 1 1388,86 A 48,48 0 0 1 1340,134 L 1220,134 A 48,48 0 0 1 1172,86 A 48,48 0 0 1 1220,38 Z"
+    }
+  ]
+}
