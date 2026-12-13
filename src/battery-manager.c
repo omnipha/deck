@@ -10,6 +10,7 @@
 
 #include "phosh-config.h"
 #include "battery-manager.h"
+#include "util.h"
 
 #include "upower.h"
 
@@ -90,13 +91,19 @@ on_property_changed (PhoshBatteryManager *self,
 static void
 on_up_client_new_ready (GObject *source, GAsyncResult *result, gpointer data)
 {
-  PhoshBatteryManager *self = PHOSH_BATTERY_MANAGER (data);
+  g_autoptr (PhoshBatteryManager) self = phosh_weak_ref_take (data);
   g_autoptr (GError) err = NULL;
   UpClient *upower = NULL;
 
   upower = up_client_new_finish (result, &err);
   if (!upower) {
-    g_message ("Failed to get UPower Client: %s", err->message);
+    if (!g_error_matches (err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+      g_message ("Failed to get UPower Client: %s", err->message);
+    return;
+  }
+
+  if (!self) {
+    g_object_unref (upower);
     return;
   }
 
@@ -130,7 +137,7 @@ phosh_battery_manager_idle_init (PhoshManager *manager)
 {
   PhoshBatteryManager *self = PHOSH_BATTERY_MANAGER (manager);
 
-  up_client_new_async (self->cancel, on_up_client_new_ready, self);
+  up_client_new_async (self->cancel, on_up_client_new_ready, phosh_weak_ref_new (self));
 }
 
 

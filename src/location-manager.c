@@ -365,16 +365,23 @@ on_agent_in_use_changed (PhoshLocationManager *self)
 static void
 on_manager_proxy_ready (GObject *source_object, GAsyncResult *res, gpointer user_data)
 {
-  PhoshLocationManager *self = PHOSH_LOCATION_MANAGER (user_data);
+  g_autoptr (PhoshLocationManager) self = phosh_weak_ref_take (user_data);
   g_autoptr (GError) err = NULL;
+  PhoshDBusGeoClue2Manager *proxy;
 
-  g_return_if_fail (PHOSH_IS_LOCATION_MANAGER (self));
-
-  self->manager_proxy = phosh_dbus_geo_clue2_manager_proxy_new_for_bus_finish (res, &err);
-  if (self->manager_proxy == NULL) {
-    g_warning ("Failed to create proxy to %s: %s", GEOCLUE_MANAGER_PATH, err->message);
+  proxy = phosh_dbus_geo_clue2_manager_proxy_new_for_bus_finish (res, &err);
+  if (proxy == NULL) {
+    phosh_dbus_service_error_warn (err, "Failed to create proxy to %s", GEOCLUE_MANAGER_PATH);
     return;
   }
+
+  if (!self) {
+    g_object_unref (proxy);
+    return;
+  }
+
+  g_return_if_fail (PHOSH_IS_LOCATION_MANAGER (self));
+  self->manager_proxy = proxy;
 
   phosh_dbus_geo_clue2_manager_call_add_agent (self->manager_proxy,
                                                /* Agent whitelisted in geoclue conf */
@@ -405,7 +412,7 @@ on_manager_name_appeared (GDBusConnection      *connection,
                                                   GEOCLUE_MANAGER_PATH,
                                                   self->cancel,
                                                   on_manager_proxy_ready,
-                                                  self);
+                                                  phosh_weak_ref_new (self));
 }
 
 static void

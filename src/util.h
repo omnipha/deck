@@ -53,6 +53,26 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (cairo_surface_t, cairo_surface_destroy)
     }                                                                   \
   } G_STMT_END
 
+static inline GWeakRef *
+phosh_weak_ref_new (gpointer object)
+{
+  GWeakRef *weak_ref = g_new0 (GWeakRef, 1);
+
+  g_weak_ref_init (weak_ref, object);
+  return weak_ref;
+}
+
+static inline gpointer
+phosh_weak_ref_take (gpointer data)
+{
+  GWeakRef *weak_ref = data;
+  gpointer object = g_weak_ref_get (weak_ref);
+
+  g_weak_ref_clear (weak_ref);
+  g_free (weak_ref);
+  return object;
+}
+
 void             phosh_cp_widget_destroy (void *widget);
 GDesktopAppInfo *phosh_get_desktop_app_info_for_app_id (const char *app_id);
 char            *phosh_munge_app_id (const char *app_id);

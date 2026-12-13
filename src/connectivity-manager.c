@@ -215,13 +215,18 @@ on_connectivity_changed (PhoshConnectivityManager *self, GParamSpec *pspec, NMCl
 static void
 on_nm_client_ready (GObject *obj, GAsyncResult *res, gpointer user_data)
 {
-  PhoshConnectivityManager *self = PHOSH_CONNECTIVITY_MANAGER (user_data);
+  g_autoptr (PhoshConnectivityManager) self = phosh_weak_ref_take (user_data);
   g_autoptr (GError) err = NULL;
   NMClient *nmclient;
 
   nmclient = nm_client_new_finish (res, &err);
   if (!nmclient) {
     phosh_async_error_warn (err, "Failed to init NM");
+    return;
+  }
+
+  if (!self) {
+    g_object_unref (nmclient);
     return;
   }
 
@@ -242,7 +247,7 @@ phosh_connectivity_manager_idle_init (PhoshManager *manager)
 {
   PhoshConnectivityManager *self = PHOSH_CONNECTIVITY_MANAGER (manager);
 
-  nm_client_new_async (self->cancel, on_nm_client_ready, self);
+  nm_client_new_async (self->cancel, on_nm_client_ready, phosh_weak_ref_new (self));
 }
 
 

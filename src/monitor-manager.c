@@ -1357,7 +1357,7 @@ on_gsd_color_proxy_new_for_bus_finish (GObject      *source_object,
                                        gpointer      user_data)
 
 {
-  PhoshMonitorManager *self = PHOSH_MONITOR_MANAGER (user_data);
+  g_autoptr (PhoshMonitorManager) self = phosh_weak_ref_take (user_data);
   g_autoptr (GError) err = NULL;
   PhoshDBusColor *proxy;
 
@@ -1365,6 +1365,11 @@ on_gsd_color_proxy_new_for_bus_finish (GObject      *source_object,
 
   if (!proxy) {
     phosh_async_error_warn (err, "Failed to get gsd color proxy");
+    return;
+  }
+
+  if (!self) {
+    g_object_unref (proxy);
     return;
   }
 
@@ -1399,7 +1404,7 @@ on_idle (PhoshMonitorManager *self)
                                       GSD_COLOR_OBJECT_PATH,
                                       self->cancel,
                                       on_gsd_color_proxy_new_for_bus_finish,
-                                      self);
+                                      phosh_weak_ref_new (self));
 
   return FALSE;
 }
