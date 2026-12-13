@@ -73,6 +73,43 @@ phosh_weak_ref_take (gpointer data)
   return object;
 }
 
+/**
+ * phosh_dbus_proxy_release_sync:
+ * @object: (nullable): A #GDBusProxy (or %NULL)
+ * @method: The D-Bus release method name (e.g. "ReleaseLight")
+ *
+ * Call @method synchronously with %G_DBUS_CALL_FLAGS_NO_AUTO_START and a short
+ * timeout during teardown, skipping the call completely when the proxy has no
+ * active bus name owner so exiting managers never block or re-activate stopped
+ * system services.
+ */
+static inline void
+phosh_dbus_proxy_release_sync (gpointer object, const char *method)
+{
+  GDBusProxy *proxy;
+  g_autofree char *owner = NULL;
+  g_autoptr (GVariant) res = NULL;
+  g_autoptr (GError) err = NULL;
+
+  if (!G_IS_DBUS_PROXY (object))
+    return;
+
+  proxy = G_DBUS_PROXY (object);
+  owner = g_dbus_proxy_get_name_owner (proxy);
+  if (!owner)
+    return;
+
+  res = g_dbus_proxy_call_sync (proxy,
+                                method,
+                                NULL,
+                                G_DBUS_CALL_FLAGS_NO_AUTO_START,
+                                500,
+                                NULL,
+                                &err);
+  if (!res && err)
+    g_debug ("Failed to call %s: %s", method, err->message);
+}
+
 void             phosh_cp_widget_destroy (void *widget);
 GDesktopAppInfo *phosh_get_desktop_app_info_for_app_id (const char *app_id);
 char            *phosh_munge_app_id (const char *app_id);

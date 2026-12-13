@@ -191,6 +191,52 @@ test_phosh_util_settings_panel_ui_actions (void)
 }
 
 
+static void
+test_phosh_dbus_proxy_release_sync (void)
+{
+  g_autoptr (GTestDBus) dbus = NULL;
+  g_autoptr (GDBusConnection) conn = NULL;
+  g_autoptr (GDBusProxy) proxy = NULL;
+  g_autoptr (GObject) dummy = NULL;
+  g_autoptr (GError) err = NULL;
+  gint64 elapsed_us;
+  gint64 t0;
+
+  phosh_dbus_proxy_release_sync (NULL, "ReleaseLight");
+  dummy = g_object_new (G_TYPE_OBJECT, NULL);
+  phosh_dbus_proxy_release_sync (dummy, "ReleaseLight");
+
+  dbus = g_test_dbus_new (G_TEST_DBUS_NONE);
+  g_test_dbus_up (dbus);
+  conn = g_dbus_connection_new_for_address_sync (g_test_dbus_get_bus_address (dbus),
+                                                 G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT |
+                                                 G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION,
+                                                 NULL,
+                                                 NULL,
+                                                 &err);
+  g_assert_no_error (err);
+
+  proxy = g_dbus_proxy_new_sync (conn,
+                                 G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES |
+                                 G_DBUS_PROXY_FLAGS_DO_NOT_CONNECT_SIGNALS |
+                                 G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START,
+                                 NULL,
+                                 "net.hadess.SensorProxy",
+                                 "/net/hadess/SensorProxy",
+                                 "net.hadess.SensorProxy",
+                                 NULL,
+                                 &err);
+  g_assert_no_error (err);
+
+  t0 = g_get_monotonic_time ();
+  phosh_dbus_proxy_release_sync (proxy, "ReleaseLight");
+  elapsed_us = g_get_monotonic_time () - t0;
+  g_assert_cmpint (elapsed_us, <, 200 * G_TIME_SPAN_MILLISECOND);
+
+  g_test_dbus_down (dbus);
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -204,6 +250,8 @@ main (int argc, char *argv[])
                    test_phosh_util_calculate_supported_mode_scales_fractional);
   g_test_add_func ("/phosh/util/settings-panel-ui-actions",
                    test_phosh_util_settings_panel_ui_actions);
+  g_test_add_func ("/phosh/util/dbus-proxy-release-sync",
+                   test_phosh_dbus_proxy_release_sync);
 
   return g_test_run ();
 }

@@ -523,9 +523,7 @@ phosh_rotation_manager_dispose (GObject *object)
   if (self->sensor_proxy_manager) {
     g_signal_handlers_disconnect_by_data (self->sensor_proxy_manager,
                                           self);
-    /* Sync call since we're going away */
-    phosh_dbus_sensor_proxy_call_release_accelerometer_sync (
-      PHOSH_DBUS_SENSOR_PROXY (self->sensor_proxy_manager), NULL, NULL);
+    phosh_dbus_proxy_release_sync (self->sensor_proxy_manager, "ReleaseAccelerometer");
     g_clear_object (&self->sensor_proxy_manager);
   }
 

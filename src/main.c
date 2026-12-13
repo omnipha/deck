@@ -42,9 +42,9 @@ on_shutdown_signal (gpointer unused)
 {
   guint id;
 
-  phosh_shell_fade_out (phosh_shell_get_default (), 0);
   id = g_timeout_add_seconds (2, (GSourceFunc)quit, NULL);
   g_source_set_name_by_id (id, "[PhoshMain] quit");
+  phosh_shell_fade_out (phosh_shell_get_default (), 0);
 
   return FALSE;
 }
