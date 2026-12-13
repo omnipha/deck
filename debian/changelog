@@ -1,3 +1,12 @@
+deck (0.59.0-1omnipha12) trixie; urgency=medium
+
+  * Log NM WirelessEnabled toggles with UI source widget context in
+    on_wifi_clicked(), PhoshWifiStatusPage, PhoshWifiHotspotStatusPage,
+    and phosh_wifi_manager_set_enabled() (omnipha/deck#38, PR #48).
+  * Include upstream main fixes through 3befb1f (#34-#47).
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Sun, 13 Dec 2026 10:10:00 +0000
+
 deck (0.59.0-1omnipha11) trixie; urgency=medium
 
   * Treat simpledrm/ofdrm Unknown-* outputs as built-in panels in
