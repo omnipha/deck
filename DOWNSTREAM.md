@@ -47,6 +47,7 @@ The name Phosh belongs to the upstream project. This project is not affiliated w
 - `contrib/console-ui/`, `README.md`: move the shared `console-ui` mobile Chromium configuration and `install-console-ui-browser` installer from `omnipha/images` (`profiles/console-ui/`) into `deck` (`omnipha/deck#61`).
 - `data/gmobile/display-panels/samsung,beyond2lte.json`, `data/meson.build`: migrate Galaxy S10+ (`samsung,beyond2lte`) display cutout/panel profile from `omnipha/images` (`omnipha/images#121`).
 - `src/screenshot-manager.c`, `tests/test-screenshot-manager.c`: use `g_file_replace()` in `phosh_screenshot_manager_save_thumbnail()` so reusing an existing screenshot path refreshes the cached thumbnail instead of failing with `G_IO_ERROR_EXISTS`.
+- `src/settings/audio-settings.c`, `src/settings/audio-settings-priv.h`, `tests/test-audio-settings.c`: check `gvc_mixer_stream_get_ports()` before calling `gvc_mixer_stream_get_port()` so transient portless PipeWire/PulseAudio sinks during `wireplumber` restarts do not trigger `gvc_mixer_stream_get_port: assertion 'stream->priv->ports != NULL' failed` criticals, and recognize `*-headphones` port names (`mb007-s10-headphones`).
 - Host `/opt/omnipha` chroot build recipe uses `--prefix=/opt/omnipha --libdir=lib/aarch64-linux-gnu -Dcompositor=/opt/omnipha/bin/keel -Dgtk_doc=false -Dman=false -Dunlocked=true` against `keel`, `rudder`, `wayland` 1.24.0, and `wayland-protocols` 1.50.
 
 - Debian trixie packaging (`debian/control`, `debian/rules`, `debian/deck.install`, `debian/changelog`):

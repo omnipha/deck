@@ -198,6 +198,22 @@ foreach test : tests_unit
   test(test, t, env: test_env_unit, depends: [compiled_schemas], suite: ['unit'])
 endforeach
 
+audio_settings_test = executable(
+  'test-audio-settings',
+  ['test-audio-settings.c', generated_dbus_sources],
+  c_args: test_cflags,
+  pie: true,
+  link_args: test_link_args + phosh_export_sym_link_arg,
+  dependencies: [phosh_static_lib_dep, testlib_dep],
+)
+test(
+  'audio-settings',
+  audio_settings_test,
+  env: test_env_unit,
+  depends: [compiled_schemas],
+  suite: ['unit'],
+)
+
 foreach test : tests_searchd
   t = executable(
     'test-@0@'.format(test),
