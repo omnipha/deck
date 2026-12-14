@@ -13,9 +13,11 @@ fallback browser), then apply this shared setup.
 
 ## Files
 - [packages.txt](packages.txt) — Debian package list (`chromium` only; no fallback browser).
+- [chromium/omnipha-browser-seat.sh](chromium/omnipha-browser-seat.sh) -> `/usr/local/libexec/omnipha-browser-seat.sh`:
+  - Shared POSIX sh helper resolving the active graphical seat user (`OMNIPHA_CHROMIUM_SEAT_USER`, optional `/etc/omnipha/console-ui-browser.conf`, `loginctl`, or `/etc/greetd/config.toml`) so non-seat callers consolidate onto the Wayland seat user's single persistent profile instead of creating a second `~/.config/chromium` profile in another home directory.
 - [chromium/60-omnipha-mobile](chromium/60-omnipha-mobile) -> `/etc/chromium.d/60-omnipha-mobile`:
   - Native Wayland + `zwp_text_input_v3` OSK integration when `WAYLAND_DISPLAY` is set (`--ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3`).
-  - Always-on loopback CDP (`--remote-debugging-port=9222` with `--remote-debugging-address` unset so DevTools binds `127.0.0.1` only) paired with an explicit non-default `--user-data-dir` (`${OMNIPHA_CHROMIUM_DATA_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/chromium-omnipha}`), skipped if the caller passes `--temp-profile`, `--user-data-dir`, or `--remote-debugging-port`. Whenever `chromium-omnipha` does not already exist, it symlinks `chromium-omnipha -> chromium` (creating `~/.config/chromium` `0700` if absent) so `~/.config/chromium` and `~/.openclaw/browser/openclaw/user-data -> ~/.config/chromium` stay unified as one shared persistent profile without deleting existing data while Chromium 136+ still keeps `--remote-debugging-port=9222` enabled.
+  - Always-on loopback CDP (`--remote-debugging-port=9222` with `--remote-debugging-address` unset so DevTools binds `127.0.0.1` only) paired with an explicit non-default `--user-data-dir` (`OMNIPHA_CHROMIUM_DATA_DIR`, defaulting to `<seat_home>/.config/chromium-omnipha`, or `$XDG_CONFIG_HOME/chromium-omnipha` when overridden), skipped if the caller passes `--temp-profile`, `--user-data-dir`, or `--remote-debugging-port`. On the seat user's own home, whenever `chromium-omnipha` does not already exist, it symlinks `chromium-omnipha -> chromium` (creating `~/.config/chromium` `0700` if absent) while Chromium 136+ still keeps `--remote-debugging-port=9222` enabled.
   - Touch-friendly chrome, touch events, overscroll/pull-to-refresh, smooth scrolling, and directional touch selection handles (`--top-chrome-touch-ui=enabled --touch-events=enabled --overscroll-history-navigation=1 --pull-to-refresh=1 --enable-smooth-scrolling --touch-selection-strategy=direction`).
   - Zero-copy Panfrost GPU tile rasterization (`--enable-zero-copy`) and readable font floor (`--blink-settings=textAutosizingEnabled=true,minimumFontSize=12`, alongside compositor `scale=3` -> `dpr=3`; `--force-device-scale-factor` and V4L2 decode flags were tested and dropped).
   - `--no-first-run --password-store=basic` so passwordless `greetd` autologin sessions start with no first-run modal or GNOME Keyring prompt.
@@ -24,7 +26,7 @@ fallback browser), then apply this shared setup.
 - [chromium/50-omnipha-mobile.json](chromium/50-omnipha-mobile.json) -> `/etc/chromium/policies/recommended/50-omnipha-mobile.json`:
   - Sets `BookmarkBarEnabled: false` (reclaims vertical height), `HighEfficiencyModeEnabled: true` (Memory Saver tab discarding under pressure), `DownloadDirectory: "${user_home}/Downloads"`, `DefaultBrowserSettingEnabled: false`, `BrowserSignin: 0`, and `SyncDisabled: true` (suppresses default-browser, sign-in, and sync prompts; all `Recommended` so user-overridable).
 - [chromium/omnipha-browser](chromium/omnipha-browser) -> `/usr/local/bin/omnipha-browser`:
-  - Prepends quoted `--user-agent="Mozilla/5.0 (X11; Linux <arch>; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<major>.0.0.0 Mobile Safari/537.36"` cleanly before delegating to `/usr/bin/chromium` (Debian's `/usr/bin/chromium` wrapper expands `$CHROMIUM_FLAGS` unquoted, so spaced User-Agent strings cannot go into `/etc/chromium.d/`, while `60-omnipha-mobile` supplies the non-spaced flags once without duplication). Because every launch path uses the same `--user-data-dir`, Chromium's `SingletonSocket` keeps a single browser instance and opens subsequent launches as tabs.
+  - Prepends quoted `--user-agent="Mozilla/5.0 (X11; Linux <arch>; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<major>.0.0.0 Mobile Safari/537.36"` cleanly before delegating to `/usr/bin/chromium` (Debian's `/usr/bin/chromium` wrapper expands `$CHROMIUM_FLAGS` unquoted, so spaced User-Agent strings cannot go into `/etc/chromium.d/`, while `60-omnipha-mobile` supplies the non-spaced flags once without duplication). When invoked from a non-seat account without `--temp-profile`/`--user-data-dir`, it routes into the active seat user's Wayland session (`sudo -n -u <seat_user>`) or loopback CDP (`PUT http://127.0.0.1:9222/json/new?<url>`) so dock launches, CLI URL opens, and agent CDP sessions share one browser instance and profile.
 - [chromium/chromium.desktop](chromium/chromium.desktop) -> `/usr/local/share/applications/chromium.desktop`:
   - Invokes `/usr/local/bin/omnipha-browser %U`, sets `X-Purism-FormFactor=Workstation;Mobile;` for `deck`'s adaptive app filter, and sets `StartupWMClass=chromium-browser` (matching raw Chromium's `chromium-browser` Wayland `app_id`, while `chromium.desktop` desktop ID already matches `CHROME_DESKTOP`-tagged `chromium` `app_id`) + HTTP/HTTPS/HTML MIME handlers.
 - [mimeapps.list](mimeapps.list) -> merged into `/etc/xdg/mimeapps.list` (`text/html`, `application/xhtml+xml`, `x-scheme-handler/http`, `x-scheme-handler/https` -> `chromium.desktop`).
@@ -41,14 +43,18 @@ fallback browser), then apply this shared setup.
 When the desktop session (`greetd` -> `debian`, uid `1000`) and an agent
 service (for example OpenClaw running as `user`, uid `10000`) run under
 different UIDs:
-- The desktop user owns the single Wayland Chromium instance and its explicit
-  `--user-data-dir` (`~/.config/chromium-omnipha`) so `SingletonSocket`,
-  `SingletonLock`, and Wayland display access remain under one UID.
+- The desktop seat user owns the single Wayland Chromium instance and its
+  explicit `--user-data-dir` (`/home/<seat_user>/.config/chromium-omnipha`) so
+  `SingletonSocket`, `SingletonLock`, and Wayland display access remain under
+  one UID. Both `60-omnipha-mobile` and `omnipha-browser` resolve non-seat
+  callers onto that same seat profile/session rather than opening a separate
+  `~/.config/chromium` profile under the caller's home directory.
 - The agent attaches over loopback CDP (`http://127.0.0.1:9222`) in
   attach-only mode (e.g. `browser.profiles.openclaw = { "cdpUrl": "http://127.0.0.1:9222", "attachOnly": true }`)
-  instead of launching a second headless profile or touching another UID's
-  `0700` files. Both human and agent share the same live tabs, cookies, and
-  logins across restarts.
+  or invokes `omnipha-browser <url>`, which routes into the seat browser instead
+  of launching a second headless profile or touching another UID's `0700`
+  files. Both human and agent share the same live tabs, cookies, and logins
+  across restarts.
 
 > [!WARNING]
 > **Local CDP risk**: Chrome DevTools Protocol on `127.0.0.1:9222` has no

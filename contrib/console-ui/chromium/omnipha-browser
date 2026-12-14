@@ -4,7 +4,8 @@
 # password-store, and process limits come from /etc/chromium.d/60-omnipha-mobile
 # via /usr/bin/chromium. This wrapper adds a quoted mobile User-Agent string
 # (matching the mobile-config-firefox convention of keeping Linux/<arch> +
-# Mobile token) before delegating to /usr/bin/chromium.
+# Mobile token) and routes non-seat callers to the graphical seat user's
+# single browser/profile instead of opening a second ~/.config/chromium copy.
 set -eu
 
 ARCH=$(uname -m)
@@ -14,5 +15,107 @@ case "$CHROME_MAJOR" in
 esac
 
 UA="Mozilla/5.0 (X11; Linux ${ARCH}; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Mobile Safari/537.36"
+CHROMIUM_BIN="${OMNIPHA_CHROMIUM_BIN:-/usr/bin/chromium}"
 
-exec /usr/bin/chromium --user-agent="$UA" "$@"
+_has_profile_override=0
+_has_flag=0
+for _arg in "$@"; do
+    case "$_arg" in
+        --temp-profile|--user-data-dir|--user-data-dir=*)
+            _has_profile_override=1
+            _has_flag=1
+            ;;
+        -*)
+            _has_flag=1
+            ;;
+    esac
+done
+
+if [ "$_has_profile_override" -eq 1 ]; then
+    exec "$CHROMIUM_BIN" --user-agent="$UA" "$@"
+fi
+
+_script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+_self_exec="$_script_dir/$(basename -- "$0")"
+_seat_helper="${OMNIPHA_BROWSER_SEAT_HELPER:-/usr/local/libexec/omnipha-browser-seat.sh}"
+if [ ! -r "$_seat_helper" ] && [ -r "$_script_dir/omnipha-browser-seat.sh" ]; then
+    _seat_helper="$_script_dir/omnipha-browser-seat.sh"
+fi
+
+if [ -r "$_seat_helper" ]; then
+    . "$_seat_helper"
+    omnipha_detect_seat
+    _self_uid=$(id -u)
+    _cdp_port="${OMNIPHA_CHROMIUM_CDP_PORT:-9222}"
+
+    if [ -n "${_omnipha_seat_uid:-}" ] && [ "$_self_uid" -ne "$_omnipha_seat_uid" ]; then
+        if command -v sudo >/dev/null 2>&1 && \
+           sudo -n -u "$_omnipha_seat_user" true 2>/dev/null; then
+            exec sudo -n -u "$_omnipha_seat_user" env \
+                -u XDG_CONFIG_HOME -u DISPLAY -u OMNIPHA_CHROMIUM_DATA_DIR \
+                HOME="$_omnipha_seat_home" \
+                XDG_RUNTIME_DIR="$_omnipha_seat_runtime" \
+                DBUS_SESSION_BUS_ADDRESS="$_omnipha_seat_dbus" \
+                OMNIPHA_CHROMIUM_SEAT_USER="$_omnipha_seat_user" \
+                OMNIPHA_CHROMIUM_CDP_PORT="$_cdp_port" \
+                OMNIPHA_CHROMIUM_BIN="$CHROMIUM_BIN" \
+                sh -c '
+                    if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+                        if command -v systemctl >/dev/null 2>&1; then
+                            _wd=$(systemctl --user show-environment 2>/dev/null | sed -n "s/^WAYLAND_DISPLAY=//p" | head -n 1 || true)
+                        else
+                            _wd=""
+                        fi
+                        if [ -z "$_wd" ]; then
+                            for _sock in "$XDG_RUNTIME_DIR"/wayland-[0-9]*; do
+                                case "$_sock" in
+                                    *.lock) continue ;;
+                                esac
+                                if [ -S "$_sock" ]; then
+                                    _wd=${_sock##*/}
+                                    break
+                                fi
+                            done
+                        fi
+                        WAYLAND_DISPLAY=${_wd:-wayland-0}
+                        export WAYLAND_DISPLAY
+                    fi
+                    _target="$1"
+                    shift
+                    exec "$_target" "$@"
+                ' sh "$_self_exec" "$@"
+        fi
+
+        if [ "$_has_flag" -eq 0 ] && command -v curl >/dev/null 2>&1 && \
+           curl -fsS --max-time 2 "http://127.0.0.1:${_cdp_port}/json/version" >/dev/null 2>&1; then
+            if [ "$#" -eq 0 ]; then
+                set -- "about:blank"
+            fi
+            for _url in "$@"; do
+                if command -v python3 >/dev/null 2>&1; then
+                    _enc=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=":/?&=+~@-._"))' "$_url")
+                else
+                    _enc="$_url"
+                fi
+                curl -fsS -X PUT "http://127.0.0.1:${_cdp_port}/json/new?${_enc}" >/dev/null
+            done
+            exit 0
+        fi
+
+        printf 'omnipha-browser: seat session belongs to %s; unable to delegate or reach loopback CDP on 127.0.0.1:%s\n' \
+            "$_omnipha_seat_user" "$_cdp_port" >&2
+        exit 1
+    fi
+
+    if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ] && \
+       [ -n "${_omnipha_seat_runtime:-}" ] && [ -S "${_omnipha_seat_runtime}/wayland-0" ]; then
+        export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$_omnipha_seat_runtime}"
+        export WAYLAND_DISPLAY=wayland-0
+        if [ -S "${_omnipha_seat_runtime}/bus" ]; then
+            export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-$_omnipha_seat_dbus}"
+        fi
+    fi
+    omnipha_cleanup_seat_vars
+fi
+
+exec "$CHROMIUM_BIN" --user-agent="$UA" "$@"
