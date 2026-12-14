@@ -14,12 +14,16 @@ fi
 # user-data-dir (Chromium 136+ ignores --remote-debugging-port on the default
 # ~/.config/chromium directory). --remote-debugging-address stays unset so
 # DevTools binds only to 127.0.0.1.
-# Unify ~/.config/chromium-omnipha -> chromium via symlink whenever
-# chromium-omnipha does not already exist so existing ~/.config/chromium data
-# (and OpenClaw's user-data symlink) stays one shared persistent profile without
-# deleting or resetting anything.
-_omnipha_cfg_home="${XDG_CONFIG_HOME:-$HOME/.config}"
-if [ -z "${OMNIPHA_CHROMIUM_DATA_DIR:-}" ]; then
+# Consolidate non-seat callers onto the active graphical seat user's single
+# persistent profile instead of creating a second ~/.config/chromium profile in
+# another user's home.
+_omnipha_seat_helper="${OMNIPHA_BROWSER_SEAT_HELPER:-/usr/local/libexec/omnipha-browser-seat.sh}"
+if [ -r "$_omnipha_seat_helper" ]; then
+    . "$_omnipha_seat_helper"
+    omnipha_resolve_data_dir
+    omnipha_cleanup_seat_vars
+elif [ -z "${OMNIPHA_CHROMIUM_DATA_DIR:-}" ]; then
+    _omnipha_cfg_home="${XDG_CONFIG_HOME:-$HOME/.config}"
     OMNIPHA_CHROMIUM_DATA_DIR="$_omnipha_cfg_home/chromium-omnipha"
     if [ ! -e "$OMNIPHA_CHROMIUM_DATA_DIR" ] && [ ! -L "$OMNIPHA_CHROMIUM_DATA_DIR" ] && [ -n "${HOME:-}" ]; then
         _omnipha_default_dir="$_omnipha_cfg_home/chromium"
@@ -29,7 +33,9 @@ if [ -z "${OMNIPHA_CHROMIUM_DATA_DIR:-}" ]; then
         if [ -d "$_omnipha_default_dir" ]; then
             ln -s chromium "$OMNIPHA_CHROMIUM_DATA_DIR" 2>/dev/null || true
         fi
+        unset _omnipha_default_dir
     fi
+    unset _omnipha_cfg_home
 fi
 export OMNIPHA_CHROMIUM_DATA_DIR
 
@@ -46,12 +52,12 @@ for _omnipha_arg in "$@"; do
     esac
 done
 if [ "$_omnipha_has_debug_port" -eq 0 ]; then
-    export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --remote-debugging-port=9222"
+    export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --remote-debugging-port=${OMNIPHA_CHROMIUM_CDP_PORT:-9222}"
 fi
 if [ "$_omnipha_has_user_data_dir" -eq 0 ]; then
     export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --user-data-dir=$OMNIPHA_CHROMIUM_DATA_DIR"
 fi
-unset _omnipha_cfg_home _omnipha_default_dir _omnipha_has_user_data_dir _omnipha_has_debug_port _omnipha_arg
+unset _omnipha_seat_helper _omnipha_has_user_data_dir _omnipha_has_debug_port _omnipha_arg
 
 # Touch-friendly top chrome, touch events, overscroll/pull-to-refresh,
 # smooth scrolling, and directional touch text selection handles.

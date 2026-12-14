@@ -6,6 +6,7 @@ umask 022
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
+install -D -m 0644 "$SCRIPT_DIR/chromium/omnipha-browser-seat.sh" /usr/local/libexec/omnipha-browser-seat.sh
 install -D -m 0644 "$SCRIPT_DIR/chromium/60-omnipha-mobile" /etc/chromium.d/60-omnipha-mobile
 install -D -m 0644 "$SCRIPT_DIR/chromium/50-omnipha-mobile.json" /etc/chromium/policies/recommended/50-omnipha-mobile.json
 install -D -m 0755 "$SCRIPT_DIR/chromium/omnipha-browser" /usr/local/bin/omnipha-browser
