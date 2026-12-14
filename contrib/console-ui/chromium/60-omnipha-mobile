@@ -14,9 +14,44 @@ fi
 # user-data-dir (Chromium 136+ ignores --remote-debugging-port on the default
 # ~/.config/chromium directory). --remote-debugging-address stays unset so
 # DevTools binds only to 127.0.0.1.
-OMNIPHA_CHROMIUM_DATA_DIR="${OMNIPHA_CHROMIUM_DATA_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/chromium-omnipha}"
+# Unify ~/.config/chromium-omnipha -> chromium via symlink whenever
+# chromium-omnipha does not already exist so existing ~/.config/chromium data
+# (and OpenClaw's user-data symlink) stays one shared persistent profile without
+# deleting or resetting anything.
+_omnipha_cfg_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+if [ -z "${OMNIPHA_CHROMIUM_DATA_DIR:-}" ]; then
+    OMNIPHA_CHROMIUM_DATA_DIR="$_omnipha_cfg_home/chromium-omnipha"
+    if [ ! -e "$OMNIPHA_CHROMIUM_DATA_DIR" ] && [ ! -L "$OMNIPHA_CHROMIUM_DATA_DIR" ] && [ -n "${HOME:-}" ]; then
+        _omnipha_default_dir="$_omnipha_cfg_home/chromium"
+        if [ ! -e "$_omnipha_default_dir" ] && [ ! -L "$_omnipha_default_dir" ]; then
+            mkdir -p "$_omnipha_default_dir" 2>/dev/null && chmod 700 "$_omnipha_default_dir" 2>/dev/null || true
+        fi
+        if [ -d "$_omnipha_default_dir" ]; then
+            ln -s chromium "$OMNIPHA_CHROMIUM_DATA_DIR" 2>/dev/null || true
+        fi
+    fi
+fi
 export OMNIPHA_CHROMIUM_DATA_DIR
-export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --remote-debugging-port=9222 --user-data-dir=$OMNIPHA_CHROMIUM_DATA_DIR"
+
+_omnipha_has_user_data_dir=0
+_omnipha_has_debug_port=0
+for _omnipha_arg in "$@"; do
+    case "$_omnipha_arg" in
+        --temp-profile|--user-data-dir|--user-data-dir=*)
+            _omnipha_has_user_data_dir=1
+            ;;
+        --remote-debugging-port|--remote-debugging-port=*)
+            _omnipha_has_debug_port=1
+            ;;
+    esac
+done
+if [ "$_omnipha_has_debug_port" -eq 0 ]; then
+    export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --remote-debugging-port=9222"
+fi
+if [ "$_omnipha_has_user_data_dir" -eq 0 ]; then
+    export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --user-data-dir=$OMNIPHA_CHROMIUM_DATA_DIR"
+fi
+unset _omnipha_cfg_home _omnipha_default_dir _omnipha_has_user_data_dir _omnipha_has_debug_port _omnipha_arg
 
 # Touch-friendly top chrome, touch events, overscroll/pull-to-refresh,
 # smooth scrolling, and directional touch text selection handles.
