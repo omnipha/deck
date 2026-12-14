@@ -34,6 +34,36 @@ take_screenshot_on_shell_thread (gpointer user_data)
 }
 
 
+static char *
+build_thumbnail_path (const char *path)
+{
+  g_autoptr (GError) err = NULL;
+  g_autofree char *uri = g_filename_to_uri (path, NULL, &err);
+  g_autofree char *digest = NULL;
+  g_autofree char *name = NULL;
+
+  g_assert_no_error (err);
+  digest = g_compute_checksum_for_string (G_CHECKSUM_MD5, uri, -1);
+  name = g_strconcat (digest, ".png", NULL);
+  return g_build_filename (g_get_user_cache_dir (), "thumbnails", "normal", name, NULL);
+}
+
+
+static void
+wait_for_valid_thumbnail (const char *thumb_path)
+{
+  gint64 deadline = g_get_monotonic_time () + 5 * G_USEC_PER_SEC;
+
+  while (g_get_monotonic_time () < deadline) {
+    if (gdk_pixbuf_get_file_info (thumb_path, NULL, NULL) != NULL)
+      return;
+    g_usleep (20000);
+  }
+
+  g_assert_nonnull (gdk_pixbuf_get_file_info (thumb_path, NULL, NULL));
+}
+
+
 static void
 test_phosh_screenshot_png (PhoshTestFullShellFixture *fixture, gconstpointer unused)
 {
@@ -43,11 +73,13 @@ test_phosh_screenshot_png (PhoshTestFullShellFixture *fixture, gconstpointer unu
   g_autofree char *dirname = NULL;
   g_autofree char *filename = NULL;
   g_autofree char *path = NULL;
+  g_autofree char *thumb_path = NULL;
   gboolean success1, success2;
 
   dirname = g_build_filename (TEST_OUTPUT_DIR, __func__, NULL);
   filename = g_strdup_printf ("screenshot-%d.png", g_test_rand_int ());
   path = g_build_filename (dirname, filename, NULL);
+  thumb_path = build_thumbnail_path (path);
   g_assert_cmpint (g_mkdir_with_parents (dirname, 0755), ==, 0);
 
   /* Wait until comp/shell are up */
@@ -77,6 +109,7 @@ test_phosh_screenshot_png (PhoshTestFullShellFixture *fixture, gconstpointer unu
   g_assert_cmpstr (used_name, ==, path);
   g_test_message ("Screenshot at %s", used_name);
   g_assert_true (g_file_test (used_name, G_FILE_TEST_EXISTS));
+  wait_for_valid_thumbnail (thumb_path);
 
   success1 = phosh_dbus_screenshot_call_screenshot_sync (proxy,
                                                          FALSE,
@@ -111,6 +144,10 @@ test_phosh_screenshot_png (PhoshTestFullShellFixture *fixture, gconstpointer unu
   g_assert_false (success2);
   g_clear_pointer (&used_name, g_free);
 
+  /* Reusing the same path replaces the cached thumbnail instead of failing with G_IO_ERROR_EXISTS */
+  g_assert_true (g_file_set_contents (thumb_path, "stale", 5, &err));
+  g_assert_no_error (err);
+
   success1 = phosh_dbus_screenshot_call_screenshot_sync (proxy,
                                                          FALSE,
                                                          FALSE,
@@ -123,7 +160,9 @@ test_phosh_screenshot_png (PhoshTestFullShellFixture *fixture, gconstpointer unu
   g_assert_true (success1);
   g_assert_true (success2);
   g_assert_true (g_file_test (used_name, G_FILE_TEST_EXISTS));
+  wait_for_valid_thumbnail (thumb_path);
   g_assert_cmpint (unlink (path), ==, 0);
+  g_assert_cmpint (unlink (thumb_path), ==, 0);
 
   /* Internal capture creates XDG_DATA_HOME/recently-used.xbel when absent */
   {

@@ -465,7 +465,7 @@ phosh_screenshot_manager_save_thumbnail (PhoshScreenshotManager *self,
   }
 
   file = g_file_new_for_path (thumbnail_name);
-  stream = g_file_create (file, G_FILE_CREATE_NONE, NULL, &err);
+  stream = g_file_replace (file, NULL, FALSE, G_FILE_CREATE_NONE, NULL, &err);
   if (!stream) {
     g_warning ("Failed to create thumbnail file %s: %s", thumbnail_name, err->message);
     return;
