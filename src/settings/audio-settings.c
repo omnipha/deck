@@ -17,6 +17,7 @@
 #include "fading-label.h"
 #include "settings/audio-device-row.h"
 #include "settings/audio-settings.h"
+#include "settings/audio-settings-priv.h"
 #include "settings/channel-bar.h"
 #include "util.h"
 
@@ -108,10 +109,9 @@ output_stream_notify_volume_cb (GvcMixerStream *stream, GParamSpec *pspec, gpoin
 
 
 static gboolean
-stream_uses_headphones (GvcMixerStream *stream)
+stream_uses_headphones (GvcMixerStream *stream, const GvcMixerStreamPort *port)
 {
   const char *form_factor;
-  const GvcMixerStreamPort *port;
 
   form_factor = gvc_mixer_stream_get_form_factor (stream);
   if (g_strcmp0 (form_factor, "headset") == 0 ||
@@ -119,12 +119,14 @@ stream_uses_headphones (GvcMixerStream *stream)
     return TRUE;
   }
 
-  port = gvc_mixer_stream_get_port (stream);
+  if (!port && gvc_mixer_stream_get_ports (stream) != NULL)
+    port = gvc_mixer_stream_get_port (stream);
   if (!port)
     return FALSE;
 
   if (g_strcmp0 (port->port, "[Out] Headphones") == 0 ||
-      g_strcmp0 (port->port, "analog-output-headphones") == 0) {
+      g_strcmp0 (port->port, "analog-output-headphones") == 0 ||
+      g_str_has_suffix (port->port, "-headphones")) {
     return TRUE;
   }
 
@@ -132,21 +134,25 @@ stream_uses_headphones (GvcMixerStream *stream)
 }
 
 
-static void
-on_output_stream_port_changed (GvcMixerStream *stream, GParamSpec *pspec, gpointer data)
+void
+phosh_audio_settings_handle_output_stream_port_changed (PhoshAudioSettings *self,
+                                                        GvcMixerStream     *stream)
 {
-  PhoshAudioSettings *self = PHOSH_AUDIO_SETTINGS (data);
   const char *icon = NULL;
   gboolean is_headphone = FALSE;
-  const GvcMixerStreamPort *port;
+  const GvcMixerStreamPort *port = NULL;
   GvcMixerControl *mixer_control;
 
+  g_return_if_fail (PHOSH_IS_AUDIO_SETTINGS (self));
+  g_return_if_fail (GVC_IS_MIXER_STREAM (stream));
+
   mixer_control = phosh_audio_manager_get_mixer_control (self->audio_manager);
-  port = gvc_mixer_stream_get_port (stream);
+  if (gvc_mixer_stream_get_ports (stream) != NULL)
+    port = gvc_mixer_stream_get_port (stream);
   if (port)
     g_debug ("Port changed: %s (%s)", port->human_port ?: port->port, port->port);
 
-  is_headphone = stream_uses_headphones (stream);
+  is_headphone = stream_uses_headphones (stream, port);
   if (is_headphone) {
     icon = "audio-headphones";
   } else {
@@ -167,6 +173,15 @@ on_output_stream_port_changed (GvcMixerStream *stream, GParamSpec *pspec, gpoint
   self->is_headphone = is_headphone;
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_IS_HEADPHONE]);
+}
+
+
+static void
+on_output_stream_port_changed (GvcMixerStream *stream, GParamSpec *pspec, gpointer data)
+{
+  PhoshAudioSettings *self = PHOSH_AUDIO_SETTINGS (data);
+
+  phosh_audio_settings_handle_output_stream_port_changed (self, stream);
 }
 
 
