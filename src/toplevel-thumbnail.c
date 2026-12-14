@@ -31,6 +31,12 @@ enum {
 };
 static GParamSpec *props[PROP_LAST_PROP];
 
+enum {
+  SIGNAL_FAILED,
+  N_SIGNALS
+};
+static guint signals[N_SIGNALS];
+
 struct _PhoshToplevelThumbnail {
   PhoshThumbnail parent;
 
@@ -58,7 +64,13 @@ screencopy_handle_buffer (void                            *data,
     return;
   }
 
+  g_clear_pointer (&self->buffer, phosh_wl_buffer_destroy);
   self->buffer = phosh_wl_buffer_new (format, width, height, stride);
+  if (!self->buffer) {
+    g_clear_pointer (&self->handle, zwlr_screencopy_frame_v1_destroy);
+    g_signal_emit (self, signals[SIGNAL_FAILED], 0);
+    return;
+  }
   zwlr_screencopy_frame_v1_copy (zwlr_screencopy_frame_v1, self->buffer->wl_buffer);
 }
 
@@ -86,7 +98,12 @@ static void
 screencopy_handle_failed (void                            *data,
                           struct zwlr_screencopy_frame_v1 *zwlr_screencopy_frame_v1)
 {
-  g_warning ("screencopy failed! %p", data);
+  PhoshToplevelThumbnail *self = PHOSH_TOPLEVEL_THUMBNAIL (data);
+
+  g_debug ("screencopy failed! %p", data);
+  g_clear_pointer (&self->handle, zwlr_screencopy_frame_v1_destroy);
+  g_clear_pointer (&self->buffer, phosh_wl_buffer_destroy);
+  g_signal_emit (self, signals[SIGNAL_FAILED], 0);
 }
 
 static void
@@ -229,6 +246,12 @@ phosh_toplevel_thumbnail_class_init (PhoshToplevelThumbnailClass *klass)
                           G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
 
   g_object_class_install_properties (object_class, PROP_LAST_PROP, props);
+
+  signals[SIGNAL_FAILED] = g_signal_new ("failed",
+                                         G_TYPE_FROM_CLASS (klass),
+                                         G_SIGNAL_RUN_LAST,
+                                         0, NULL, NULL, NULL,
+                                         G_TYPE_NONE, 0);
 }
 
 
@@ -249,14 +272,23 @@ phosh_toplevel_thumbnail_new_from_toplevel (PhoshToplevel *toplevel,
                                             guint32        max_width,
                                             guint32        max_height)
 {
-  struct zwlr_foreign_toplevel_handle_v1 *handle = phosh_toplevel_get_handle (toplevel);
-  struct phosh_private *phosh = phosh_wayland_get_phosh_private (phosh_wayland_get_default ());
+  struct zwlr_foreign_toplevel_handle_v1 *handle;
+  struct phosh_private *phosh;
   struct zwlr_screencopy_frame_v1 *frame;
+
+  g_return_val_if_fail (PHOSH_IS_TOPLEVEL (toplevel), NULL);
+
+  handle = phosh_toplevel_get_handle (toplevel);
+  phosh = phosh_wayland_get_phosh_private (phosh_wayland_get_default ());
+  if (!handle || !phosh)
+    return NULL;
 
   g_debug ("Requesting a %dx%d thumbnail for toplevel %p [%s]", max_width, max_height,
            toplevel, phosh_toplevel_get_title (toplevel));
 
   frame = phosh_private_get_thumbnail (phosh, handle, max_width, max_height);
+  if (!frame)
+    return NULL;
 
   return phosh_toplevel_thumbnail_new_from_handle (frame);
 }

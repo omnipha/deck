@@ -405,7 +405,22 @@ on_thumbnail_ready_changed (PhoshThumbnail *thumbnail, GParamSpec *pspec, PhoshA
   g_return_if_fail (PHOSH_IS_THUMBNAIL (thumbnail));
   g_return_if_fail (PHOSH_IS_ACTIVITY (activity));
 
-  phosh_activity_set_thumbnail (activity, thumbnail);
+  if (!phosh_thumbnail_is_ready (thumbnail))
+    return;
+
+  phosh_activity_set_thumbnail (activity, g_object_ref (thumbnail));
+  g_object_set_data (G_OBJECT (activity), "pending-thumbnail", NULL);
+}
+
+
+static void
+on_thumbnail_failed (PhoshThumbnail *thumbnail, PhoshActivity *activity)
+{
+  g_return_if_fail (PHOSH_IS_THUMBNAIL (thumbnail));
+  g_return_if_fail (PHOSH_IS_ACTIVITY (activity));
+
+  if (g_object_get_data (G_OBJECT (activity), "pending-thumbnail") == thumbnail)
+    g_object_set_data (G_OBJECT (activity), "pending-thumbnail", NULL);
 }
 
 
@@ -419,13 +434,27 @@ request_thumbnail (PhoshActivity *activity, PhoshToplevel *toplevel)
   g_return_if_fail (PHOSH_IS_TOPLEVEL (toplevel));
   scale = gtk_widget_get_scale_factor (GTK_WIDGET (activity));
   phosh_activity_get_thumbnail_allocation (activity, &allocation);
+  if (allocation.width <= 0 || allocation.height <= 0)
+    return;
+
   thumbnail = phosh_toplevel_thumbnail_new_from_toplevel (toplevel, allocation.width * scale,
                                                           allocation.height * scale);
+  if (!thumbnail)
+    return;
+
+  g_object_set_data_full (G_OBJECT (activity), "pending-thumbnail", thumbnail, g_object_unref);
   g_signal_connect_object (thumbnail,
                            "notify::ready",
                            G_CALLBACK (on_thumbnail_ready_changed),
                            activity,
                            0);
+  if (g_signal_lookup ("failed", G_OBJECT_TYPE (thumbnail))) {
+    g_signal_connect_object (thumbnail,
+                             "failed",
+                             G_CALLBACK (on_thumbnail_failed),
+                             activity,
+                             0);
+  }
 }
 
 
@@ -856,9 +885,11 @@ phosh_overview_refresh (PhoshOverview *self)
   priv = phosh_overview_get_instance_private (self);
 
   if (priv->activity) {
+    PhoshToplevel *toplevel = phosh_overview_get_toplevel_from_activity (self, priv->activity);
+
     gtk_widget_grab_focus (GTK_WIDGET (priv->activity));
-    request_thumbnail (priv->activity,
-                       phosh_overview_get_toplevel_from_activity (self, priv->activity));
+    if (toplevel)
+      request_thumbnail (priv->activity, toplevel);
   }
 }
 

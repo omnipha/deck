@@ -15,6 +15,8 @@ test_phosh_overview_new(void)
 {
   GtkWidget *window = phosh_overview_new ();
   g_assert_nonnull (window);
+  phosh_overview_refresh (PHOSH_OVERVIEW (window));
+  phosh_overview_reset (PHOSH_OVERVIEW (window));
   gtk_widget_destroy (window);
 }
 

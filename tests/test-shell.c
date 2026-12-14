@@ -12,6 +12,7 @@
 #include "background-manager.h"
 #include "layout-manager.h"
 #include "phosh-wayland.h"
+#include "toplevel-thumbnail.h"
 #include "wall-clock.h"
 
 #include <gdk/gdkwayland.h>
@@ -895,6 +896,59 @@ test_shell_overview_unfolds_after_output_toggle (PhoshTestCompositorFixture *fix
 }
 
 
+static void
+on_test_thumbnail_failed (PhoshToplevelThumbnail *thumbnail, gboolean *failed)
+{
+  *failed = TRUE;
+}
+
+
+static void
+test_shell_toplevel_thumbnail_gone (PhoshTestCompositorFixture *fixture, gconstpointer unused)
+{
+  PhoshShell *shell;
+  PhoshToplevelManager *tm;
+  PhoshToplevel *toplevel;
+  PhoshToplevelThumbnail *thumbnail;
+  GtkWidget *win;
+  GLogLevelFlags flags;
+  gboolean success = FALSE;
+  gboolean failed = FALSE;
+
+  shell = phosh_test_get_shell (&flags);
+  phosh_shell_set_default (shell);
+
+  g_idle_add (on_idle, &success);
+  gtk_main ();
+  g_assert_true (success);
+
+  tm = phosh_shell_get_toplevel_manager (shell);
+  win = gtk_window_new (GTK_WINDOW_TOPLEVEL);
+  gtk_window_set_default_size (GTK_WINDOW (win), 200, 200);
+  gtk_widget_show (win);
+  drain_main_loop_ms (200);
+
+  g_assert_cmpuint (phosh_toplevel_manager_get_num_toplevels (tm), >=, 1);
+  toplevel = phosh_toplevel_manager_get_toplevel (tm, phosh_toplevel_manager_get_num_toplevels (tm) - 1);
+  g_assert_nonnull (toplevel);
+
+  /* Close the window immediately after requesting a thumbnail to exercise screencopy failure */
+  thumbnail = phosh_toplevel_thumbnail_new_from_toplevel (toplevel, 100, 100);
+  g_assert_nonnull (thumbnail);
+  g_signal_connect (thumbnail, "failed", G_CALLBACK (on_test_thumbnail_failed), &failed);
+  gtk_widget_destroy (win);
+  drain_main_loop_ms (200);
+
+  if (!failed)
+    g_assert_true (phosh_thumbnail_is_ready (PHOSH_THUMBNAIL (thumbnail)));
+  g_assert_finalize_object (thumbnail);
+
+  g_log_set_always_fatal (flags);
+  g_assert_finalize_object (shell);
+  phosh_test_drain_events ();
+}
+
+
 int
 main (int argc, char *argv[])
 {
@@ -919,6 +973,8 @@ main (int argc, char *argv[])
               compositor_setup, test_shell_p3s_display_panel_profile, compositor_teardown);
   g_test_add ("/phosh/shell/overview-unfolds-after-output-toggle", PhoshTestCompositorFixture, NULL,
               compositor_setup, test_shell_overview_unfolds_after_output_toggle, compositor_teardown);
+  g_test_add ("/phosh/shell/toplevel-thumbnail-gone", PhoshTestCompositorFixture, NULL,
+              compositor_setup, test_shell_toplevel_thumbnail_gone, compositor_teardown);
 
   return g_test_run ();
 }
