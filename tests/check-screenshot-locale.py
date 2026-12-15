@@ -16,7 +16,7 @@ def normalize_locale_name(name: str) -> str:
     """Normalize a locale string so glibc codeset spellings match."""
     raw = name.strip()
     if not raw:
-        return ""
+        return ''
 
     base_and_codeset, sep_mod, modifier = raw.partition("@")
     lang, sep_cs, codeset = base_and_codeset.partition(".")
