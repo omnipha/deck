@@ -148,7 +148,10 @@ jobs:
 
       - name: Run unit test suite
         run: |
-          xvfb-run -a -s -noreset meson test -C _build --suite unit --print-errorlogs
+          CI_TEST_HOME=$(mktemp -d)
+          trap 'rm -rf "${CI_TEST_HOME}"' EXIT
+          HOME="${CI_TEST_HOME}" XDG_RUNTIME_DIR="${CI_TEST_HOME}" \
+            xvfb-run -a -s -noreset meson test -C _build --suite unit --print-errorlogs
 
       - name: Run meson lint test suite
         run: |
