@@ -140,7 +140,7 @@ jobs:
 
       - name: Configure meson (-Dtests=true -Dphoc_tests=disabled)
         run: |
-          meson setup _build -Dtests=true -Dphoc_tests=disabled --wrap-mode=nodownload
+          meson setup _build -Dtests=true -Dphoc_tests=disabled
 
       - name: Build with ninja
         run: |
