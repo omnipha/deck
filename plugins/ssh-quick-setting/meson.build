@@ -6,19 +6,13 @@ ssh_quick_setting_resources = gnome.compile_resources(
   c_name: 'phosh_plugin_ssh_quick_setting',
 )
 
-ssh_quick_setting_plugin_sources = files(
-  'phosh-plugin-ssh-quick-setting.c',
-  'ssh-quick-setting.c',
-)
+ssh_quick_setting_plugin_sources = files('phosh-plugin-ssh-quick-setting.c', 'ssh-quick-setting.c')
 
 phosh_ssh_quick_setting_plugin = shared_module(
   'phosh-plugin-ssh-quick-setting',
   ssh_quick_setting_plugin_sources,
   ssh_quick_setting_resources,
-  c_args: [
-    '-DG_LOG_DOMAIN="phosh-plugin-@0@"'.format(name),
-    '-DPLUGIN_NAME="@0@"'.format(name),
-  ],
+  c_args: ['-DG_LOG_DOMAIN="phosh-plugin-@0@"'.format(name), '-DPLUGIN_NAME="@0@"'.format(name)],
   dependencies: plugin_dep,
   install: true,
   install_dir: plugins_dir,

@@ -15,10 +15,7 @@ phosh_screenshot_quick_setting_plugin = shared_module(
   'phosh-plugin-screenshot-quick-setting',
   screenshot_quick_setting_plugin_sources,
   screenshot_quick_setting_resources,
-  c_args: [
-    '-DG_LOG_DOMAIN="phosh-plugin-@0@"'.format(name),
-    '-DPLUGIN_NAME="@0@"'.format(name),
-  ],
+  c_args: ['-DG_LOG_DOMAIN="phosh-plugin-@0@"'.format(name), '-DPLUGIN_NAME="@0@"'.format(name)],
   dependencies: plugin_dep,
   include_directories: phosh_inc,
   install: true,
@@ -57,7 +54,4 @@ if compile_schemas.found()
     args: ['--strict', '--dry-run', meson.current_source_dir()],
   )
 endif
-install_data(
-  screenshot_quick_setting_schema,
-  install_dir: 'share/glib-2.0/schemas',
-)
+install_data(screenshot_quick_setting_schema, install_dir: 'share/glib-2.0/schemas')
