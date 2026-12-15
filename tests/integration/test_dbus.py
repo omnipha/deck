@@ -29,8 +29,8 @@ from dbusmock.templates.networkmanager import (
 
 gi.require_version("UMockdev", "1.0")
 gi.require_version("GUdev", "1.0")
-from gi.repository import Gio, UMockdev  # noqa: 402
-from . import Phosh, set_nonblock  # noqa: 402
+from gi.repository import Gio, UMockdev  # noqa: E402
+from . import Phosh  # noqa: E402
 
 
 def get_out():
