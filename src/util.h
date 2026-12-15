@@ -126,7 +126,7 @@ gboolean         phosh_error_warnv2 (const char  *log_domain,
                                      GQuark       domain,
                                      int          code1,
                                      int          code2,
-                                     const gchar *fmt,
+                                     const char  *fmt,
                                      ...) G_GNUC_PRINTF(6, 7);
 int              phosh_create_shm_file (off_t size);
 char            *phosh_util_escape_markup (const char *markup, gboolean allow_markup);
