@@ -173,3 +173,57 @@ jobs:
       - name: Run meson lint test suite
         run: |
           meson test -C _build --suite lint --print-errorlogs
+
+  style:
+    name: style
+    runs-on: ubuntu-latest
+    # Uses Debian trixie for meson >= 1.5 (meson format -e), dpkg-dev (dpkg-parsechangelog), and uncrustify.
+    container: debian:trixie
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Install style and consistency check tools
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates dpkg-dev git meson python3 uncrustify
+
+      - name: Checkout repository with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute comparison base SHA
+        id: base
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "${PWD}"
+          if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
+            BASE_SHA=$(git merge-base "origin/${GITHUB_BASE_REF:-main}" HEAD)
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
+            BASE_SHA="${{ github.event.before }}"
+          else
+            BASE_SHA=$(git rev-parse HEAD~1)
+          fi
+          echo "sha=${BASE_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "BASE_SHA=${BASE_SHA}"
+
+      - name: Run check-meson
+        run: bash .gitlab-ci/check-meson
+
+      - name: Run check-consistency
+        run: bash .gitlab-ci/check-consistency
+
+      - name: Run g-style checks
+        run: |
+          set -euo pipefail
+          PHOSH_EXCLUDE_DIRS="contrib subprojects" python3 .gitlab-ci/g-style.py --sha "${{ steps.base.outputs.sha }}"
+          bash .gitlab-ci/g-style tests plugins src/util.h src/util.c
+
+      - name: Run check-style (uncrustify, advisory per .gitlab-ci.yml allow_failure)
+        continue-on-error: true
+        run: python3 .gitlab-ci/check-style.py --dry-run --sha "${{ steps.base.outputs.sha }}"
