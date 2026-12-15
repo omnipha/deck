@@ -47,7 +47,14 @@ function log
 
 if [ -f debian/changelog ]; then
     log info "Fetching version from d/changelog"
-    VERSION=$(dpkg-parsechangelog -SVersion)
+    PKG_VERSION=$(dpkg-parsechangelog -SVersion)
+    VERSION="${PKG_VERSION}"
+    # Compare upstream base version against NEWS/meson/metainfo when a Debian
+    # downstream revision (e.g. -1 or -1omnipha14) is present.
+    if [[ "${PKG_VERSION}" =~ ^([0-9]+:)?(.+)-[0-9][0-9a-zA-Z.+~]*$ ]]; then
+        VERSION="${BASH_REMATCH[2]}"
+        log info "I: Upstream base version '${VERSION}' (package '${PKG_VERSION}')"
+    fi
 elif [ -f meson.build ]; then
     log info "Fetching version from meson build file"
     VERSION=$(sed -n "s/.*\sversion\s*:\s*'\([0-9][^']*\)'.*/\1/p" meson.build)

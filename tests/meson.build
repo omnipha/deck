@@ -13,7 +13,13 @@ subdir('integration')
 
 screenshot_langs = ['ar_AE.UTF-8', 'de_DE.UTF-8', 'ja_JP.UTF-8', 'uk_UA.UTF-8']
 
-phoc = find_program(get_option('compositor'), 'keel', 'phoc', required: get_option('phoc_tests'), disabler: true)
+phoc = find_program(
+  get_option('compositor'),
+  'keel',
+  'phoc',
+  required: get_option('phoc_tests'),
+  disabler: true,
+)
 run_phoc_tests = phoc.found() and not get_option('phoc_tests').disabled()
 
 test_env_common = environment()
@@ -23,7 +29,11 @@ test_env_common.set('G_DEBUG', 'gc-friendly,fatal-warnings')
 test_env_common.set('GSETTINGS_BACKEND', 'memory')
 test_env_common.set(
   'GSETTINGS_SCHEMA_DIR',
-  '@0@/data:@1@:@2@/glib-2.0/schemas'.format(meson.project_build_root(), plugin_schema_path, datadir),
+  '@0@/data:@1@:@2@/glib-2.0/schemas'.format(
+    meson.project_build_root(),
+    plugin_schema_path,
+    datadir,
+  ),
 )
 # Make sure we use Phosh's gsetting prefs
 test_env_common.set('XDG_CURRENT_DESKTOP', 'Phosh:GNOME')
@@ -348,7 +358,9 @@ if run_phoc_tests
         timeout: 60,
       )
     else
-      message('Skipping screenshots-@0@: locale not generated on host'.format(lang))
+      message(
+        'Skipping screenshots-@0@: locale not generated on host'.format(lang),
+      )
       test(
         'screenshots-@0@'.format(lang),
         python3,

@@ -129,10 +129,7 @@ install_data([schema] + overrides, install_dir: schemasdir)
 subdir('systemd')
 subdir('icons')
 
-install_data(
-  'keel.ini',
-  install_dir: pkgdatadir,
-)
+install_data('keel.ini', install_dir: pkgdatadir)
 install_symlink('phoc.ini', install_dir: pkgdatadir, pointing_to: 'keel.ini')
 install_data(
   'gmobile/display-panels/samsung,beyond2lte.json',
@@ -148,10 +145,7 @@ install_data(
   'phosh-shell.portal',
   install_dir: datadir / 'xdg-desktop-portal' / 'portals',
 )
-install_data(
-  'phosh-portals.conf',
-  install_dir: datadir / 'xdg-desktop-portal',
-)
+install_data('phosh-portals.conf', install_dir: datadir / 'xdg-desktop-portal')
 
 shell_search_libexecdir = prefix / get_option('libexecdir')
 

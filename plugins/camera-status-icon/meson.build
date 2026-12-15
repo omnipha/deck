@@ -7,8 +7,8 @@ camera_status_icon_resources = gnome.compile_resources(
 )
 
 camera_status_icon_plugin_sources = files(
-  'phosh-plugin-camera-status-icon.c',
   'camera-status-icon.c',
+  'phosh-plugin-camera-status-icon.c',
 )
 
 phosh_camera_status_icon_plugin = shared_module(
