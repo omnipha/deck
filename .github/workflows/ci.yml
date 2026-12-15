@@ -84,7 +84,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates debhelper devscripts dpkg-dev \
-            eatmydata git ninja-build pkg-config python3
+            eatmydata git ninja-build pipewire-pulse pkg-config python3
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -148,10 +148,27 @@ jobs:
 
       - name: Run unit test suite
         run: |
+          set -euo pipefail
           CI_TEST_HOME=$(mktemp -d)
           trap 'rm -rf "${CI_TEST_HOME}"' EXIT
           HOME="${CI_TEST_HOME}" XDG_RUNTIME_DIR="${CI_TEST_HOME}" \
-            xvfb-run -a -s -noreset meson test -C _build --suite unit --print-errorlogs
+            dbus-run-session -- bash -c '
+              set -euo pipefail
+              pipewire >/dev/null 2>&1 &
+              pw_pid=$!
+              pipewire-pulse >/dev/null 2>&1 &
+              pwp_pid=$!
+              cleanup() {
+                kill "${pwp_pid}" "${pw_pid}" 2>/dev/null || true
+                wait "${pwp_pid}" "${pw_pid}" 2>/dev/null || true
+              }
+              trap cleanup EXIT
+              for _ in $(seq 1 50); do
+                [ -S "${XDG_RUNTIME_DIR}/pulse/native" ] && break
+                sleep 0.1
+              done
+              xvfb-run -a -s -noreset meson test -C _build --suite unit --print-errorlogs
+            '
 
       - name: Run meson lint test suite
         run: |
