@@ -17,6 +17,19 @@ esac
 UA="Mozilla/5.0 (X11; Linux ${ARCH}; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Mobile Safari/537.36"
 CHROMIUM_BIN="${OMNIPHA_CHROMIUM_BIN:-/usr/bin/chromium}"
 
+# The deck session exports the vendor PowerVR DDK GL/EGL shim and Vulkan ICD.
+# Chromium crashes with them: the browser process segfaults in
+# PVRSRVFreeAppHintState during Vulkan init and the GPU process exits with 11.
+# Run Chromium on Mesa instead. Set OMNIPHA_CHROMIUM_ALLOW_VENDOR_GL=1 to opt out.
+_omnipha_exec_chromium() {
+    if [ "${OMNIPHA_CHROMIUM_ALLOW_VENDOR_GL:-0}" != "1" ]; then
+        LD_LIBRARY_PATH=$(printf '%s\n' "${LD_LIBRARY_PATH:-}" | tr ':' '\n' | grep -v '^/opt/pvr-ddk-' | paste -sd: - || true)
+        export LD_LIBRARY_PATH
+        unset VK_ICD_FILENAMES
+    fi
+    exec "$CHROMIUM_BIN" --user-agent="$UA" "$@"
+}
+
 _has_profile_override=0
 _has_flag=0
 for _arg in "$@"; do
@@ -32,7 +45,7 @@ for _arg in "$@"; do
 done
 
 if [ "$_has_profile_override" -eq 1 ]; then
-    exec "$CHROMIUM_BIN" --user-agent="$UA" "$@"
+    _omnipha_exec_chromium "$@"
 fi
 
 _script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -118,4 +131,4 @@ if [ -r "$_seat_helper" ]; then
     omnipha_cleanup_seat_vars
 fi
 
-exec "$CHROMIUM_BIN" --user-agent="$UA" "$@"
+_omnipha_exec_chromium "$@"
