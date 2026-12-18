@@ -166,12 +166,7 @@ update_drag_handle (PhoshHome *self, gboolean queue_draw)
   /* reset osk_toggle_long_press to prevent OSK from unfolding accidentally */
   gtk_event_controller_reset (GTK_EVENT_CONTROLLER (self->osk_toggle_long_press));
 
-  /* Update the handle's and dragability */
-  if (phosh_overview_has_running_activities (self->overview) == FALSE &&
-      self->state == PHOSH_HOME_STATE_UNFOLDED &&
-      !phosh_drag_surface_is_moving (PHOSH_DRAG_SURFACE (self))) {
-    drag_mode = PHOSH_DRAG_SURFACE_DRAG_MODE_NONE;
-  }
+  /* Keep the home surface draggable so bottom-up/down swipes still toggle PhoshHome */
   phosh_drag_surface_set_drag_mode (PHOSH_DRAG_SURFACE (self), drag_mode);
 
   /* Update handle size */
@@ -183,6 +178,9 @@ update_drag_handle (PhoshHome *self, gboolean queue_draw)
     g_warning ("Failed to get handle position");
     handle = PHOSH_HOME_BAR_HEIGHT;
   }
+
+  if (self->state == PHOSH_HOME_STATE_FOLDED)
+    handle = MAX (handle, PHOSH_HOME_EDGE_SWIPE_HEIGHT);
 
   g_debug ("Drag Handle: %d", handle);
   phosh_drag_surface_set_drag_handle (PHOSH_DRAG_SURFACE (self), handle);

@@ -1,3 +1,13 @@
+deck (0.59.0-1omnipha15) trixie; urgency=medium
+
+  * Add independent PHOSH_HOME_EDGE_SWIPE_HEIGHT (180 logical px) while
+    preserving 15 px visual PHOSH_HOME_BAR_HEIGHT, keep PhoshHome draggable
+    instead of setting DRAG_MODE_NONE when 0 activities are running, and keep
+    PhoshHome folded on 0 toplevels so bottom-up swipe opens the app drawer
+    on an idle desktop (omnipha/linux-qualcomm-sm7635#56).
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Fri, 18 Dec 2026 01:12:00 +0100
+
 deck (0.59.0-1omnipha14) trixie; urgency=medium
 
   * Fall back to nl80211 (NL80211_CMD_GET_INTERFACE / GET_STATION) and

@@ -525,7 +525,7 @@ panels_create (PhoshShell *self)
 
     if (priv->toplevel_manager &&
         !phosh_toplevel_manager_get_num_toplevels (priv->toplevel_manager))
-      phosh_home_set_state (PHOSH_HOME (priv->home), PHOSH_HOME_STATE_UNFOLDED);
+      phosh_home_set_state (PHOSH_HOME (priv->home), PHOSH_HOME_STATE_FOLDED);
 
     on_home_state_changed (self, NULL, PHOSH_HOME (priv->home));
   }
@@ -763,9 +763,9 @@ on_num_toplevels_changed (PhoshShell           *self,
   g_return_if_fail (PHOSH_IS_TOPLEVEL_MANAGER (toplevel_manager));
 
   priv = phosh_shell_get_instance_private (self);
-  /* all toplevels gone, show the overview */
+  /* all toplevels gone, keep home folded so bottom-up swipe opens the app drawer */
   if (priv->home && !phosh_toplevel_manager_get_num_toplevels (toplevel_manager))
-    phosh_home_set_state (PHOSH_HOME (priv->home), PHOSH_HOME_STATE_UNFOLDED);
+    phosh_home_set_state (PHOSH_HOME (priv->home), PHOSH_HOME_STATE_FOLDED);
 }
 
 

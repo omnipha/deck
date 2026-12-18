@@ -14,6 +14,7 @@
 #define PHOSH_TYPE_HOME (phosh_home_get_type())
 
 #define PHOSH_HOME_BAR_HEIGHT 15
+#define PHOSH_HOME_EDGE_SWIPE_HEIGHT 180
 
 /**
  * PhoshHomeState:
