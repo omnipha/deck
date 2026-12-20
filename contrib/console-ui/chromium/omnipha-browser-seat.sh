@@ -214,6 +214,100 @@ EOF
     unset _omnipha_self_uid _omnipha_self_home
 }
 
+# Reclaim a stale Chromium SingletonLock (and matching SingletonCookie /
+# SingletonSocket) in the given profile directory when the embedded PID in
+# `<hostname>-<PID>` is not alive or the lock target is malformed.
+# Uses `kill -0` under LC_ALL=C: exit 0 or EPERM ("Operation not permitted")
+# counts as alive and keeps all three files untouched; ESRCH ("No such
+# process") removes all three files and logs one line to stderr.
+# Missing or unreadable lock files are a silent no-op.
+omnipha_reclaim_stale_singleton_lock() {
+    _omnipha_dir="${1:-}"
+    if [ -z "$_omnipha_dir" ] || [ ! -d "$_omnipha_dir" ]; then
+        unset _omnipha_dir
+        return 0
+    fi
+
+    _omnipha_lock="${_omnipha_dir}/SingletonLock"
+    _omnipha_cookie="${_omnipha_dir}/SingletonCookie"
+    _omnipha_socket="${_omnipha_dir}/SingletonSocket"
+
+    if [ ! -L "$_omnipha_lock" ] && [ ! -e "$_omnipha_lock" ]; then
+        unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket
+        return 0
+    fi
+
+    if [ ! -L "$_omnipha_lock" ]; then
+        if [ -f "$_omnipha_lock" ] && [ ! -r "$_omnipha_lock" ]; then
+            unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket
+            return 0
+        fi
+        rm -f -- "$_omnipha_lock" "$_omnipha_cookie" "$_omnipha_socket" 2>/dev/null || true
+        printf 'omnipha-browser: removed malformed SingletonLock (not a symlink) in %s\n' \
+            "$_omnipha_dir" >&2
+        unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket
+        return 0
+    fi
+
+    if ! _omnipha_target=$(readlink -- "$_omnipha_lock" 2>/dev/null); then
+        unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket _omnipha_target
+        return 0
+    fi
+
+    _omnipha_pid="${_omnipha_target##*-}"
+    _omnipha_host="${_omnipha_target%-"$_omnipha_pid"}"
+
+    if [ -z "$_omnipha_target" ] || \
+       [ "$_omnipha_host" = "$_omnipha_target" ] || \
+       [ -z "$_omnipha_host" ]; then
+        rm -f -- "$_omnipha_lock" "$_omnipha_cookie" "$_omnipha_socket" 2>/dev/null || true
+        printf 'omnipha-browser: removed malformed SingletonLock (%s) in %s\n' \
+            "$_omnipha_target" "$_omnipha_dir" >&2
+        unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket \
+            _omnipha_target _omnipha_pid _omnipha_host
+        return 0
+    fi
+
+    case "$_omnipha_pid" in
+        ''|0*|*[!0-9]*)
+            rm -f -- "$_omnipha_lock" "$_omnipha_cookie" "$_omnipha_socket" 2>/dev/null || true
+            printf 'omnipha-browser: removed malformed SingletonLock (%s) in %s\n' \
+                "$_omnipha_target" "$_omnipha_dir" >&2
+            unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket \
+                _omnipha_target _omnipha_pid _omnipha_host
+            return 0
+            ;;
+    esac
+
+    _omnipha_krc=0
+    _omnipha_kerr=$(LC_ALL=C kill -0 "$_omnipha_pid" 2>&1) || _omnipha_krc=$?
+    if [ "$_omnipha_krc" -eq 0 ]; then
+        unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket \
+            _omnipha_target _omnipha_pid _omnipha_host _omnipha_kerr _omnipha_krc
+        return 0
+    fi
+
+    case "$_omnipha_kerr" in
+        *"Operation not permitted"*|*"not permitted"*|*EPERM*)
+            unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket \
+                _omnipha_target _omnipha_pid _omnipha_host _omnipha_kerr _omnipha_krc
+            return 0
+            ;;
+        *"No such process"*|*ESRCH*)
+            rm -f -- "$_omnipha_lock" "$_omnipha_cookie" "$_omnipha_socket" 2>/dev/null || true
+            printf 'omnipha-browser: removed stale SingletonLock (%s, pid %s not alive) in %s\n' \
+                "$_omnipha_target" "$_omnipha_pid" "$_omnipha_dir" >&2
+            ;;
+        *)
+            # Unknown kill error: leave lock intact rather than risking a live profile.
+            ;;
+    esac
+
+    unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket \
+        _omnipha_target _omnipha_pid _omnipha_host _omnipha_kerr _omnipha_krc
+    return 0
+}
+
 omnipha_cleanup_seat_vars() {
     unset _omnipha_seat_user _omnipha_seat_uid _omnipha_seat_home \
         _omnipha_seat_runtime _omnipha_seat_dbus _omnipha_seat_session
