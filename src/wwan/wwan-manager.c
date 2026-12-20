@@ -465,6 +465,19 @@ phosh_wwan_manager_new (void)
   return PHOSH_WWAN_MANAGER (g_object_new (PHOSH_TYPE_WWAN_MANAGER, NULL));
 }
 
+gboolean
+phosh_wwan_manager_get_enabled (PhoshWWanManager *self)
+{
+  PhoshWWanManagerPrivate *priv;
+
+  g_return_val_if_fail (PHOSH_IS_WWAN_MANAGER (self), FALSE);
+  priv = phosh_wwan_manager_get_instance_private (self);
+  if (!NM_IS_CLIENT (priv->nmclient))
+    return FALSE;
+
+  return nm_client_wwan_get_enabled (priv->nmclient);
+}
+
 void
 phosh_wwan_manager_set_enabled (PhoshWWanManager *self, gboolean enabled)
 {
@@ -473,8 +486,13 @@ phosh_wwan_manager_set_enabled (PhoshWWanManager *self, gboolean enabled)
 
   g_return_if_fail (PHOSH_IS_WWAN_MANAGER (self));
   priv = phosh_wwan_manager_get_instance_private (self);
-  g_return_if_fail (NM_IS_CLIENT (priv->nmclient));
+  if (!NM_IS_CLIENT (priv->nmclient)) {
+    g_message ("Cannot set NM WwanEnabled=%s: NetworkManager client not ready",
+               enabled ? "true" : "false");
+    return;
+  }
 
+  g_message ("Setting NM WwanEnabled=%s", enabled ? "true" : "false");
   nm_client_dbus_set_property (priv->nmclient, NM_DBUS_PATH, NM_DBUS_INTERFACE,
                                "WwanEnabled", g_variant_new_boolean (enabled),
                                DEFAULT_TIMEOUT_MSEC, NULL, NULL, NULL);

@@ -183,7 +183,7 @@ phosh_wwan_mm_update_present (PhoshWWanMM *self, gboolean present)
   g_return_if_fail (self);
 
   if (self->present != present) {
-    g_debug ("Modem is %spresent", present ? "" : "not ");
+    g_message ("Modem is %spresent", present ? "" : "not ");
     self->present = present;
     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PRESENT]);
   }
@@ -524,7 +524,7 @@ on_mm_object_interface_added (PhoshWWanMM *self, GDBusInterface* interface, MMOb
 static void
 on_mm_object_added (PhoshWWanMM *self, GDBusObject *object, MMManager *manager)
 {
-  g_debug ("Modem added at path: %s", g_dbus_object_get_object_path (object));
+  g_message ("Modem added at path: %s", g_dbus_object_get_object_path (object));
 
   if (!self->object) {
     g_debug ("Tracking modem at: %s", g_dbus_object_get_object_path (object));
@@ -550,7 +550,7 @@ on_mm_object_added (PhoshWWanMM *self, GDBusObject *object, MMManager *manager)
 static void
 on_mm_object_removed (PhoshWWanMM *self, GDBusObject *object, MMManager *manager)
 {
-  g_debug ("Modem removed at path: %s", g_dbus_object_get_object_path (object));
+  g_message ("Modem removed at path: %s", g_dbus_object_get_object_path (object));
 
   if (self->object == MM_OBJECT (object)) {
     g_debug ("Dropping modem at: %s", g_dbus_object_get_object_path (object));
@@ -590,7 +590,7 @@ on_mm_manager_ready (GObject *source_object, GAsyncResult *res, gpointer user_da
     /* Cold plug first modem */
     on_mm_object_added (self, modems->data, self->manager);
   } else {
-    g_debug ("No modem found");
+    g_message ("No ModemManager modem object found");
   }
 }
 
