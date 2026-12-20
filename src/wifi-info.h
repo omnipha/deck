@@ -8,6 +8,7 @@
 
 #include <gtk/gtk.h>
 #include "status-icon.h"
+#include "wifi-manager.h"
 
 G_BEGIN_DECLS
 
@@ -16,5 +17,7 @@ G_BEGIN_DECLS
 G_DECLARE_FINAL_TYPE (PhoshWifiInfo, phosh_wifi_info, PHOSH, WIFI_INFO, PhoshStatusIcon)
 
 GtkWidget * phosh_wifi_info_new (void);
+GtkWidget * phosh_wifi_info_new_for_device (PhoshWifiManager *manager,
+                                            PhoshWifiDevice  *device);
 
 G_END_DECLS

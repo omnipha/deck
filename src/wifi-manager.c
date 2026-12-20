@@ -35,6 +35,45 @@
  */
 
 enum {
+  DEV_PROP_0,
+  DEV_PROP_IFACE,
+  DEV_PROP_ICON_NAME,
+  DEV_PROP_SSID,
+  DEV_PROP_ENABLED,
+  DEV_PROP_PRESENT,
+  DEV_PROP_IS_HOTSPOT_MASTER,
+  DEV_PROP_NETWORKS,
+  DEV_PROP_STATE,
+  DEV_PROP_SCANNING,
+  DEV_PROP_LAST_PROP
+};
+static GParamSpec *dev_props[DEV_PROP_LAST_PROP];
+
+struct _PhoshWifiDevice {
+  GObject                 parent;
+
+  PhoshWifiManager       *manager; /* unowned back-pointer */
+  NMClient               *nmclient;
+  NMDeviceWifi           *dev;
+  GCancellable           *cancel;
+
+  char                   *iface;
+  const char             *icon_name;
+  char                   *ssid;
+  gboolean                enabled;
+  gboolean                is_hotspot_master;
+  gboolean                scanning;
+  guint                   scanning_id;
+  gint64                  last_scan;
+
+  NMAccessPoint          *ap;
+  NMActiveConnection     *active;
+  NMActiveConnectionState state;
+  GListStore             *networks; /* (element-type: PhoshWifiNetwork) */
+};
+G_DEFINE_TYPE (PhoshWifiDevice, phosh_wifi_device, G_TYPE_OBJECT);
+
+enum {
   PROP_0,
   PROP_ICON_NAME,
   PROP_SSID,
@@ -42,6 +81,7 @@ enum {
   PROP_PRESENT,
   PROP_IS_HOTSPOT_MASTER,
   PROP_NETWORKS,
+  PROP_DEVICES,
   PROP_STATE,
   PROP_SCANNING,
   PROP_LAST_PROP
@@ -68,7 +108,7 @@ struct _PhoshWifiManager {
   NMClient           *nmclient;
   GCancellable       *cancel;
 
-  /* The access point we're connected to */
+  /* The access point we're connected to (primary mirror) */
   NMAccessPoint      *ap;
   /* The active connection (if it has a Wi-Fi device) */
   NMActiveConnection *active;
@@ -76,9 +116,13 @@ struct _PhoshWifiManager {
   NMActiveConnectionState state;
   /* The Wi-Fi device used in the active connection */
   NMDeviceWifi       *conn_dev;
-  /* The Wi-Fi device of the system */
+  /* The primary Wi-Fi device of the system */
   NMDeviceWifi       *dev;
-  /* The list of available Wi-Fi networks */
+  /* All tracked Wi-Fi devices (PhoshWifiDevice) */
+  GListStore         *devices;
+  /* Primary PhoshWifiDevice mirrored onto PhoshWifiManager */
+  PhoshWifiDevice    *primary_dev;
+  /* The list of available Wi-Fi networks (mirrored from primary_dev) */
   GListStore         *networks; /* (element-type: PhoshWifiNetwork) */
 
   /* Fallback state when NetworkManager is not running */
@@ -87,6 +131,559 @@ struct _PhoshWifiManager {
   gboolean            nl_associated;
 };
 G_DEFINE_TYPE (PhoshWifiManager, phosh_wifi_manager, G_TYPE_OBJECT);
+
+
+static void
+wifi_dev_set_active_connection (PhoshWifiDevice    *self,
+                                NMActiveConnection *conn);
+
+static void
+sync_from_primary (PhoshWifiManager *self);
+
+static gboolean
+wifi_dev_is_hotspot_master (PhoshWifiDevice *self)
+{
+  NMSettingIPConfig *ip4_setting;
+  NMConnection *c;
+
+  if (!self->active ||
+      nm_active_connection_get_state (self->active) != NM_ACTIVE_CONNECTION_STATE_ACTIVATED) {
+    return FALSE;
+  }
+
+  c = NM_CONNECTION (nm_active_connection_get_connection (self->active));
+  if (!c)
+    return FALSE;
+
+  ip4_setting = nm_connection_get_setting_ip4_config (c);
+
+  if (ip4_setting &&
+      g_strcmp0 (nm_setting_ip_config_get_method (ip4_setting),
+                 NM_SETTING_IP4_CONFIG_METHOD_SHARED) == 0) {
+    return TRUE;
+  }
+
+  return FALSE;
+}
+
+
+static const char *
+wifi_dev_compute_icon_name (PhoshWifiDevice *self)
+{
+  NMActiveConnectionState state;
+
+  if (!self->enabled)
+    return "network-wireless-disabled-symbolic";
+
+  if (!self->active)
+    return "network-wireless-offline-symbolic";
+
+  state = nm_active_connection_get_state (self->active);
+  switch (state) {
+  case NM_ACTIVE_CONNECTION_STATE_ACTIVATING:
+    return "network-wireless-acquiring-symbolic";
+  case NM_ACTIVE_CONNECTION_STATE_ACTIVATED:
+    if (self->is_hotspot_master)
+      return "network-wireless-hotspot-symbolic";
+    if (!self->ap)
+      return "network-wireless-connected-symbolic";
+    return phosh_util_get_icon_by_wifi_strength (nm_access_point_get_strength (self->ap), FALSE);
+  case NM_ACTIVE_CONNECTION_STATE_UNKNOWN:
+  case NM_ACTIVE_CONNECTION_STATE_DEACTIVATING:
+  case NM_ACTIVE_CONNECTION_STATE_DEACTIVATED:
+  default:
+    return "network-wireless-offline-symbolic";
+  }
+}
+
+
+static void
+wifi_dev_update_properties (PhoshWifiDevice *self)
+{
+  gboolean enabled;
+  gboolean is_hotspot_master;
+  const char *icon_name;
+
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (self));
+
+  enabled = self->nmclient &&
+            nm_client_get_nm_running (self->nmclient) &&
+            nm_client_wireless_get_enabled (self->nmclient) &&
+            self->dev &&
+            nm_device_get_managed (NM_DEVICE (self->dev));
+
+  if (enabled != self->enabled) {
+    self->enabled = enabled;
+    g_object_notify_by_pspec (G_OBJECT (self), dev_props[DEV_PROP_ENABLED]);
+  }
+
+  is_hotspot_master = wifi_dev_is_hotspot_master (self);
+  if (is_hotspot_master != self->is_hotspot_master) {
+    self->is_hotspot_master = is_hotspot_master;
+    g_object_notify_by_pspec (G_OBJECT (self), dev_props[DEV_PROP_IS_HOTSPOT_MASTER]);
+  }
+
+  icon_name = wifi_dev_compute_icon_name (self);
+  if (g_strcmp0 (self->icon_name, icon_name) != 0) {
+    self->icon_name = icon_name;
+    g_object_notify_by_pspec (G_OBJECT (self), dev_props[DEV_PROP_ICON_NAME]);
+  }
+}
+
+
+static char *
+dev_get_access_point_ssid (NMAccessPoint *ap)
+{
+  GBytes *ssid_bytes;
+
+  ssid_bytes = nm_access_point_get_ssid (ap);
+  if (!ssid_bytes || !g_bytes_get_size (ssid_bytes))
+    return NULL;
+
+  return nm_utils_ssid_to_utf8 (g_bytes_get_data (ssid_bytes, NULL),
+                                g_bytes_get_size (ssid_bytes));
+}
+
+
+static void
+on_wifi_dev_ap_added (PhoshWifiDevice *self, NMAccessPoint *ap)
+{
+  g_autoptr (PhoshWifiNetwork) n = NULL;
+  guint length = g_list_model_get_n_items (G_LIST_MODEL (self->networks));
+  g_autofree char *ssid = dev_get_access_point_ssid (ap);
+
+  g_assert (NM_IS_ACCESS_POINT (ap));
+
+  if (!ssid)
+    return;
+
+  for (guint i = 0; i < length; i++) {
+    g_autoptr (PhoshWifiNetwork) network = NULL;
+
+    network = g_list_model_get_item (G_LIST_MODEL (self->networks), i);
+    if (phosh_wifi_network_matches_access_point (network, ap)) {
+      phosh_wifi_network_add_access_point (network, ap, self->ap == ap);
+      return;
+    }
+  }
+
+  n = phosh_wifi_network_new_from_access_point (ap, self->ap == ap);
+  g_list_store_append (self->networks, n);
+}
+
+
+static void
+on_wifi_dev_ap_removed (PhoshWifiDevice *self, NMAccessPoint *ap)
+{
+  guint length = g_list_model_get_n_items (G_LIST_MODEL (self->networks));
+  g_autofree char *ssid = dev_get_access_point_ssid (ap);
+
+  if (!ssid)
+    return;
+
+  for (guint i = 0; i < length; i++) {
+    g_autoptr (PhoshWifiNetwork) network = NULL;
+
+    network = g_list_model_get_item (G_LIST_MODEL (self->networks), i);
+    if (phosh_wifi_network_matches_access_point (network, ap)) {
+      if (phosh_wifi_network_remove_access_point (network, ap))
+        g_list_store_remove (self->networks, i);
+      return;
+    }
+  }
+}
+
+
+static void
+wifi_dev_refresh_access_points (PhoshWifiDevice *self)
+{
+  const GPtrArray *aps;
+
+  if (!self->dev)
+    return;
+
+  g_list_store_remove_all (self->networks);
+  aps = nm_device_wifi_get_access_points (self->dev);
+  if (!aps)
+    return;
+
+  for (guint i = 0; i < aps->len; i++)
+    on_wifi_dev_ap_added (self, g_ptr_array_index (aps, i));
+}
+
+
+static void
+wifi_dev_reset_active_network (PhoshWifiDevice *self)
+{
+  guint length = g_list_model_get_n_items (G_LIST_MODEL (self->networks));
+
+  for (guint i = 0; i < length; i++) {
+    g_autoptr (PhoshWifiNetwork) network = NULL;
+
+    network = g_list_model_get_item (G_LIST_MODEL (self->networks), i);
+    phosh_wifi_network_update_active (network, self->ap);
+  }
+}
+
+
+static void
+on_wifi_dev_ap_strength_changed (PhoshWifiDevice *self, GParamSpec *pspec, NMAccessPoint *ap)
+{
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (self));
+  g_return_if_fail (NM_IS_ACCESS_POINT (ap));
+
+  wifi_dev_update_properties (self);
+}
+
+
+static void
+on_wifi_dev_active_ap_changed (PhoshWifiDevice *self, GParamSpec *pspec, NMDeviceWifi *dev)
+{
+  NMAccessPoint *old_ap;
+  g_autofree char *old_ssid = NULL;
+
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (self));
+  g_return_if_fail (NM_IS_DEVICE_WIFI (dev));
+
+  old_ap = self->ap;
+  self->ap = self->active ? nm_device_wifi_get_active_access_point (self->dev) : NULL;
+  if (old_ap == self->ap)
+    return;
+
+  wifi_dev_reset_active_network (self);
+
+  if (self->ap)
+    g_object_ref (self->ap);
+  if (old_ap) {
+    g_signal_handlers_disconnect_by_data (old_ap, self);
+    g_object_unref (old_ap);
+  }
+
+  old_ssid = self->ssid;
+  self->ssid = NULL;
+
+  if (self->ap) {
+    g_signal_connect_swapped (self->ap, "notify::strength",
+                              G_CALLBACK (on_wifi_dev_ap_strength_changed), self);
+    self->ssid = dev_get_access_point_ssid (self->ap);
+  }
+
+  wifi_dev_update_properties (self);
+
+  if (g_strcmp0 (self->ssid, old_ssid) != 0)
+    g_object_notify_by_pspec (G_OBJECT (self), dev_props[DEV_PROP_SSID]);
+}
+
+
+static void
+on_wifi_dev_iface_changed (PhoshWifiDevice *self, GParamSpec *pspec, NMDevice *dev)
+{
+  const char *new_iface;
+
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (self));
+
+  new_iface = nm_device_get_iface (dev);
+  if (g_strcmp0 (self->iface, new_iface) == 0)
+    return;
+
+  g_message ("Wi-Fi device renamed: %s -> %s",
+             self->iface ? self->iface : "unknown",
+             new_iface ? new_iface : "unknown");
+  g_free (self->iface);
+  self->iface = g_strdup (new_iface);
+  g_object_notify_by_pspec (G_OBJECT (self), dev_props[DEV_PROP_IFACE]);
+}
+
+
+static void
+on_wifi_dev_managed_changed (PhoshWifiDevice *self, GParamSpec *pspec, NMDevice *dev)
+{
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (self));
+
+  wifi_dev_update_properties (self);
+}
+
+
+static void
+on_wifi_dev_active_state_changed (PhoshWifiDevice             *self,
+                                  NMActiveConnectionState       state,
+                                  NMActiveConnectionStateReason reason,
+                                  NMActiveConnection           *active)
+{
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (self));
+
+  if (self->state != state) {
+    self->state = state;
+    g_object_notify_by_pspec (G_OBJECT (self), dev_props[DEV_PROP_STATE]);
+  }
+
+  on_wifi_dev_active_ap_changed (self, NULL, self->dev);
+  wifi_dev_update_properties (self);
+}
+
+
+static void
+wifi_dev_set_active_connection (PhoshWifiDevice    *self,
+                                NMActiveConnection *conn)
+{
+  NMActiveConnectionState new_state = NM_ACTIVE_CONNECTION_STATE_UNKNOWN;
+
+  if (self->active == conn) {
+    if (self->active)
+      on_wifi_dev_active_ap_changed (self, NULL, self->dev);
+    return;
+  }
+
+  if (self->active) {
+    g_signal_handlers_disconnect_by_data (self->active, self);
+    g_clear_object (&self->active);
+  }
+
+  if (conn) {
+    g_set_object (&self->active, conn);
+    g_signal_connect_swapped (self->active, "state-changed",
+                              G_CALLBACK (on_wifi_dev_active_state_changed), self);
+    new_state = nm_active_connection_get_state (self->active);
+  }
+
+  if (self->state != new_state) {
+    self->state = new_state;
+    g_object_notify_by_pspec (G_OBJECT (self), dev_props[DEV_PROP_STATE]);
+  }
+
+  on_wifi_dev_active_ap_changed (self, NULL, self->dev);
+  wifi_dev_update_properties (self);
+}
+
+
+static void
+wifi_dev_set_scanning (PhoshWifiDevice *self, gboolean scanning)
+{
+  if (self->scanning == scanning)
+    return;
+
+  self->scanning = scanning;
+  g_object_notify_by_pspec (G_OBJECT (self), dev_props[DEV_PROP_SCANNING]);
+}
+
+
+static gboolean
+wifi_dev_check_scanning (gpointer user_data)
+{
+  PhoshWifiDevice *self = PHOSH_WIFI_DEVICE (user_data);
+  gint64 last_scan;
+
+  if (!self->dev) {
+    self->scanning_id = 0;
+    wifi_dev_set_scanning (self, FALSE);
+    return G_SOURCE_REMOVE;
+  }
+
+  last_scan = nm_device_wifi_get_last_scan (self->dev);
+  if (self->last_scan != last_scan) {
+    self->scanning_id = 0;
+    self->last_scan = last_scan;
+    wifi_dev_set_scanning (self, FALSE);
+    return G_SOURCE_REMOVE;
+  }
+
+  return G_SOURCE_CONTINUE;
+}
+
+
+static void
+on_wifi_dev_request_scan (GObject *object, GAsyncResult *result, gpointer data)
+{
+  NMDeviceWifi *dev = NM_DEVICE_WIFI (object);
+  g_autoptr (GError) err = NULL;
+  gboolean success = nm_device_wifi_request_scan_finish (dev, result, &err);
+  PhoshWifiDevice *self;
+
+  if (g_error_matches (err, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+    return;
+
+  if (!success) {
+    g_warning ("Failed to scan for access points on %s: %s",
+               nm_device_get_iface (NM_DEVICE (dev)), err->message);
+    return;
+  }
+
+  self = PHOSH_WIFI_DEVICE (data);
+  if (self->scanning_id)
+    return;
+
+  self->scanning_id = g_timeout_add (2000, wifi_dev_check_scanning, self);
+  wifi_dev_set_scanning (self, TRUE);
+}
+
+
+static void
+phosh_wifi_device_get_property (GObject    *object,
+                                guint       property_id,
+                                GValue     *value,
+                                GParamSpec *pspec)
+{
+  PhoshWifiDevice *self = PHOSH_WIFI_DEVICE (object);
+
+  switch (property_id) {
+  case DEV_PROP_IFACE:
+    g_value_set_string (value, self->iface);
+    break;
+  case DEV_PROP_ICON_NAME:
+    g_value_set_string (value, self->icon_name);
+    break;
+  case DEV_PROP_SSID:
+    g_value_set_string (value, self->ssid);
+    break;
+  case DEV_PROP_ENABLED:
+    g_value_set_boolean (value, self->enabled);
+    break;
+  case DEV_PROP_PRESENT:
+    g_value_set_boolean (value, self->dev != NULL);
+    break;
+  case DEV_PROP_IS_HOTSPOT_MASTER:
+    g_value_set_boolean (value, self->is_hotspot_master);
+    break;
+  case DEV_PROP_NETWORKS:
+    g_value_set_object (value, self->networks);
+    break;
+  case DEV_PROP_STATE:
+    g_value_set_enum (value, self->state);
+    break;
+  case DEV_PROP_SCANNING:
+    g_value_set_boolean (value, self->scanning);
+    break;
+  default:
+    G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
+    break;
+  }
+}
+
+
+static void
+phosh_wifi_device_dispose (GObject *object)
+{
+  PhoshWifiDevice *self = PHOSH_WIFI_DEVICE (object);
+
+  g_cancellable_cancel (self->cancel);
+  g_clear_object (&self->cancel);
+  g_clear_handle_id (&self->scanning_id, g_source_remove);
+
+  if (self->ap) {
+    g_signal_handlers_disconnect_by_data (self->ap, self);
+    g_clear_object (&self->ap);
+  }
+  if (self->active) {
+    g_signal_handlers_disconnect_by_data (self->active, self);
+    g_clear_object (&self->active);
+  }
+  if (self->dev) {
+    g_signal_handlers_disconnect_by_data (self->dev, self);
+    g_clear_object (&self->dev);
+  }
+
+  g_clear_object (&self->nmclient);
+  g_clear_object (&self->networks);
+  g_clear_pointer (&self->iface, g_free);
+  g_clear_pointer (&self->ssid, g_free);
+  self->manager = NULL;
+
+  G_OBJECT_CLASS (phosh_wifi_device_parent_class)->dispose (object);
+}
+
+
+static void
+phosh_wifi_device_class_init (PhoshWifiDeviceClass *klass)
+{
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
+
+  object_class->get_property = phosh_wifi_device_get_property;
+  object_class->dispose = phosh_wifi_device_dispose;
+
+  dev_props[DEV_PROP_IFACE] =
+    g_param_spec_string ("iface", "", "", NULL,
+                         G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+  dev_props[DEV_PROP_ICON_NAME] =
+    g_param_spec_string ("icon-name", "", "", NULL,
+                         G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+  dev_props[DEV_PROP_SSID] =
+    g_param_spec_string ("ssid", "", "", NULL,
+                         G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+  dev_props[DEV_PROP_ENABLED] =
+    g_param_spec_boolean ("enabled", "", "", FALSE,
+                          G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+  dev_props[DEV_PROP_PRESENT] =
+    g_param_spec_boolean ("present", "", "", TRUE,
+                          G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+  dev_props[DEV_PROP_IS_HOTSPOT_MASTER] =
+    g_param_spec_boolean ("is-hotspot-master", "", "", FALSE,
+                          G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+  dev_props[DEV_PROP_NETWORKS] =
+    g_param_spec_object ("networks", "", "", G_TYPE_LIST_STORE,
+                         G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+  dev_props[DEV_PROP_STATE] =
+    g_param_spec_enum ("state", "", "",
+                       NM_TYPE_ACTIVE_CONNECTION_STATE, NM_ACTIVE_CONNECTION_STATE_UNKNOWN,
+                       G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+  dev_props[DEV_PROP_SCANNING] =
+    g_param_spec_boolean ("scanning", "", "", FALSE,
+                          G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
+
+  g_object_class_install_properties (object_class, DEV_PROP_LAST_PROP, dev_props);
+}
+
+
+static void
+phosh_wifi_device_init (PhoshWifiDevice *self)
+{
+  self->icon_name = "network-wireless-disabled-symbolic";
+  self->networks = g_list_store_new (PHOSH_TYPE_WIFI_NETWORK);
+  self->cancel = g_cancellable_new ();
+}
+
+
+static PhoshWifiDevice *
+phosh_wifi_device_new (PhoshWifiManager *manager,
+                       NMClient         *nmclient,
+                       NMDeviceWifi     *dev)
+{
+  PhoshWifiDevice *self;
+
+  self = g_object_new (PHOSH_TYPE_WIFI_DEVICE, NULL);
+  self->manager = manager;
+  self->nmclient = g_object_ref (nmclient);
+  self->dev = g_object_ref (dev);
+  self->iface = g_strdup (nm_device_get_iface (NM_DEVICE (dev)));
+
+  g_signal_connect_swapped (self->dev, "access-point-added",
+                            G_CALLBACK (on_wifi_dev_ap_added), self);
+  g_signal_connect_swapped (self->dev, "access-point-removed",
+                            G_CALLBACK (on_wifi_dev_ap_removed), self);
+  g_signal_connect_swapped (self->dev, "notify::active-access-point",
+                            G_CALLBACK (on_wifi_dev_active_ap_changed), self);
+  g_signal_connect_swapped (self->dev, "notify::managed",
+                            G_CALLBACK (on_wifi_dev_managed_changed), self);
+  g_signal_connect_swapped (self->dev, "notify::interface",
+                            G_CALLBACK (on_wifi_dev_iface_changed), self);
+
+  wifi_dev_refresh_access_points (self);
+  wifi_dev_update_properties (self);
+
+  return self;
+}
+
+
+static void
+set_dev_managed (NMClient *nmclient, NMDeviceWifi *dev, gboolean managed)
+{
+  nm_client_dbus_set_property (nmclient,
+                               nm_object_get_path (NM_OBJECT (dev)),
+                               NM_DBUS_INTERFACE_DEVICE,
+                               "Managed",
+                               g_variant_new_boolean (managed),
+                               -1,
+                               NULL, NULL, NULL);
+}
 
 
 static gboolean
@@ -543,65 +1140,6 @@ on_wifi_connection_activated (GObject *object, GAsyncResult *result, gpointer da
 
 
 static void
-set_scanning (PhoshWifiManager *self, gboolean scanning)
-{
-  if (self->scanning == scanning)
-    return;
-
-  self->scanning = scanning;
-  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SCANNING]);
-
-}
-
-
-static gboolean
-check_scanning (gpointer user_data)
-{
-  PhoshWifiManager *self = PHOSH_WIFI_MANAGER (user_data);
-  gint64 last_scan;
-
-  if (!self->dev) {
-    self->scanning_id = 0;
-    set_scanning (self, FALSE);
-    return G_SOURCE_REMOVE;
-  }
-
-  last_scan = nm_device_wifi_get_last_scan (self->dev);
-  if (self->last_scan != last_scan) {
-    self->scanning_id = 0;
-    self->last_scan = last_scan;
-    set_scanning (self, FALSE);
-    return G_SOURCE_REMOVE;
-  }
-
-  return G_SOURCE_CONTINUE;
-}
-
-
-static void
-on_request_scan (GObject *object, GAsyncResult *result, gpointer data)
-{
-  PhoshWifiManager *self;
-  NMDeviceWifi *dev = NM_DEVICE_WIFI (object);
-  g_autoptr (GError) err = NULL;
-  gboolean success = nm_device_wifi_request_scan_finish (dev, result, &err);
-
-  if (!success) {
-    g_warning ("Failed to scan for access points: %s", err->message);
-    return;
-  }
-
-  self = PHOSH_WIFI_MANAGER (data);
-
-  if (self->scanning_id)
-    return;
-
-  self->scanning_id = g_timeout_add (2000, check_scanning, self);
-  set_scanning (self, TRUE);
-}
-
-
-static void
 phosh_wifi_manager_get_property (GObject    *object,
                                  guint       property_id,
                                  GValue     *value,
@@ -628,8 +1166,14 @@ phosh_wifi_manager_get_property (GObject    *object,
   case PROP_NETWORKS:
     g_value_set_object (value, self->networks);
     break;
+  case PROP_DEVICES:
+    g_value_set_object (value, self->devices);
+    break;
   case PROP_STATE:
     g_value_set_enum (value, self->state);
+    break;
+  case PROP_SCANNING:
+    g_value_set_boolean (value, self->scanning);
     break;
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
@@ -637,295 +1181,54 @@ phosh_wifi_manager_get_property (GObject    *object,
   }
 }
 
-static char *
-get_access_point_ssid (NMAccessPoint *ap)
-{
-  GBytes *ssid_bytes;
-  char *ssid = NULL;
-
-  ssid_bytes = nm_access_point_get_ssid (ap);
-  if (!ssid_bytes || !g_bytes_get_size (ssid_bytes))
-    return FALSE;
-
-  ssid = nm_utils_ssid_to_utf8 (g_bytes_get_data (ssid_bytes, NULL),
-                                g_bytes_get_size (ssid_bytes));
-
-  return ssid;
-}
-
-static gboolean
-is_valid_access_point (NMAccessPoint *ap)
-{
-  g_autofree char *ssid = get_access_point_ssid (ap);
-
-  return ssid != NULL;
-}
-
-
-static void
-on_nm_access_point_added (PhoshWifiManager *self, NMAccessPoint *ap)
-{
-  g_autoptr (PhoshWifiNetwork) n = NULL;
-  guint length = g_list_model_get_n_items (G_LIST_MODEL (self->networks));
-  g_autofree char *ssid = get_access_point_ssid (ap);
-
-  g_assert (NM_IS_ACCESS_POINT (ap));
-
-  if (!is_valid_access_point (ap)) {
-    g_debug ("Discarding access point due to no SSID");
-    return;
-  }
-
-  for (guint i = 0; i < length; i++) {
-    g_autoptr (PhoshWifiNetwork) network = NULL;
-    network = g_list_model_get_item (G_LIST_MODEL (self->networks), i);
-
-    if (phosh_wifi_network_matches_access_point (network, ap)) {
-      g_debug ("Adding access point to existing network: %s", ssid);
-      phosh_wifi_network_add_access_point (network, ap, self->ap == ap);
-      return;
-    }
-  }
-  g_debug ("Creating network: %s", ssid);
-  n = phosh_wifi_network_new_from_access_point (ap, self->ap == ap);
-  g_list_store_append (self->networks, n);
-}
-
-
-static void
-on_nm_access_point_removed (PhoshWifiManager *self, NMAccessPoint *ap)
-{
-  guint length = g_list_model_get_n_items (G_LIST_MODEL (self->networks));
-  g_autofree char *ssid = get_access_point_ssid (ap);
-
-  if (!is_valid_access_point (ap))
-    return;
-
-  g_debug ("Removing AP: %s", ssid);
-
-  for (guint i = 0; i < length; i++) {
-    g_autoptr (PhoshWifiNetwork) network = NULL;
-    network = g_list_model_get_item (G_LIST_MODEL (self->networks), i);
-
-    if (phosh_wifi_network_matches_access_point (network, ap)) {
-      if (phosh_wifi_network_remove_access_point (network, ap)) {
-        g_debug ("Removing network: %s", ssid);
-        g_list_store_remove (self->networks, i);
-      }
-      return;
-    }
-  }
-}
-
-
-static void
-reset_active_wifi_network (PhoshWifiManager *self)
-{
-  guint length = g_list_model_get_n_items (G_LIST_MODEL (self->networks));
-
-  for (guint i = 0; i < length; i++) {
-    g_autoptr (PhoshWifiNetwork) network = NULL;
-    network = g_list_model_get_item (G_LIST_MODEL (self->networks), i);
-    phosh_wifi_network_update_active (network, self->ap);
-  }
-}
-
-
-static void
-refresh_access_points (PhoshWifiManager *self)
-{
-  const GPtrArray *aps;
-  NMAccessPoint *ap;
-
-  if (self->dev == NULL)
-    return;
-
-  g_list_store_remove_all (G_LIST_STORE (self->networks));
-  aps = nm_device_wifi_get_access_points (self->dev);
-
-  if (aps == NULL)
-    return;
-
-  for (int i = 0; i < aps->len; i++) {
-    ap = g_ptr_array_index (aps, i);
-    on_nm_access_point_added (self, ap);
-  }
-}
-
-
-static void
-on_nm_access_point_strength_changed (PhoshWifiManager *self, GParamSpec *pspec, NMAccessPoint *ap)
-{
-  guint8 strength;
-
-  g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
-  g_return_if_fail (NM_IS_ACCESS_POINT (ap));
-
-  strength = phosh_wifi_manager_get_strength (self);
-  g_debug ("Strength changed: %d", strength);
-
-  update_properties (self);
-}
-
-
-static void
-on_nm_device_wifi_active_access_point_changed (PhoshWifiManager *self,
-                                               GParamSpec       *pspec,
-                                               NMDeviceWifi     *dev)
-{
-  NMAccessPoint *old_ap;
-  GBytes *ssid;
-  g_autofree char *old_ssid = NULL;
-
-  g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
-  g_return_if_fail (NM_IS_DEVICE_WIFI (dev));
-
-  old_ap = self->ap;
-
-  self->ap = nm_device_wifi_get_active_access_point (self->conn_dev);
-  if (old_ap == self->ap)
-    return;
-
-  reset_active_wifi_network (self);
-
-  if (self->ap)
-    g_debug ("Wi-Fi access point changed to '%s'", nm_access_point_get_bssid (self->ap));
-  else
-    g_debug ("Wi-Fi access point changed");
-
-  if (self->ap)
-    g_object_ref (self->ap);
-  if (old_ap) {
-    g_signal_handlers_disconnect_by_data (old_ap, self);
-    g_object_unref (old_ap);
-  }
-
-  old_ssid = self->ssid;
-  self->ssid = NULL;
-
-  if (self->ap) {
-    g_signal_connect_swapped (self->ap, "notify::strength",
-                              G_CALLBACK (on_nm_access_point_strength_changed), self);
-    on_nm_access_point_strength_changed (self, NULL, self->ap);
-
-    ssid = nm_access_point_get_ssid (self->ap);
-    self->ssid = nm_utils_ssid_to_utf8 (g_bytes_get_data (ssid, NULL), g_bytes_get_size (ssid));
-    g_debug ("Wi-Fi network name was set to '%s'", self->ssid);
-  }
-
-  if (g_strcmp0 (self->ssid, old_ssid) != 0)
-    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SSID]);
-}
-
-
-static void
-check_connected_device (PhoshWifiManager *self)
-
-{
-  const GPtrArray *devs;
-  NMDevice *dev;
-
-  g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
-
-  devs = nm_active_connection_get_devices (self->active);
-  if (!devs || !devs->len) {
-    g_warning ("Found active connection but no device");
-    return;
-  }
-
-  dev = g_ptr_array_index (devs, 0);
-  if (NM_IS_DEVICE_WIFI (dev)) {
-    g_debug ("Connection %p uses a Wi-Fi device", self->active);
-
-    /* Is this still the same device? */
-    if (dev != NM_DEVICE (self->conn_dev)) {
-      if (self->conn_dev)
-        g_signal_handlers_disconnect_by_data (self->conn_dev, self);
-      g_set_object (&self->conn_dev, NM_DEVICE_WIFI (dev));
-
-      g_signal_connect_swapped (self->conn_dev, "notify::active-access-point",
-                                G_CALLBACK (on_nm_device_wifi_active_access_point_changed), self);
-      on_nm_device_wifi_active_access_point_changed (self, NULL, self->conn_dev);
-    }
-  }
-}
-
-
-static void
-cleanup_connection_device (PhoshWifiManager *self)
-{
-  if (self->ap) {
-    g_signal_handlers_disconnect_by_data (self->ap, self);
-    g_clear_object (&self->ap);
-    g_clear_pointer (&self->ssid, g_free);
-    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SSID]);
-  }
-
-  if (self->conn_dev) {
-    /* Since conn_dev and dev point to same instance,
-     * disconnecting by data will disconnect all signals. */
-    g_signal_handlers_disconnect_by_func (self->conn_dev,
-                                          on_nm_device_wifi_active_access_point_changed,
-                                          self);
-    g_clear_object (&self->conn_dev);
-  }
-}
-
-static void
-on_nm_active_connection_state_changed (PhoshWifiManager             *self,
-                                       NMActiveConnectionState       state,
-                                       NMActiveConnectionStateReason reason,
-                                       NMActiveConnection           *active)
-{
-  g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
-  g_return_if_fail (NM_IS_ACTIVE_CONNECTION (active));
-
-  g_debug ("Active connection state changed %d", state);
-
-  update_properties (self);
-
-  switch (state) {
-  case NM_ACTIVE_CONNECTION_STATE_ACTIVATED:
-    check_connected_device (self);
-    break;
-  case NM_ACTIVE_CONNECTION_STATE_ACTIVATING:
-  case NM_ACTIVE_CONNECTION_STATE_UNKNOWN:
-  case NM_ACTIVE_CONNECTION_STATE_DEACTIVATING:
-  case NM_ACTIVE_CONNECTION_STATE_DEACTIVATED:
-  default:
-    cleanup_connection_device (self);
-  }
-
-  if (self->state != state) {
-    self->state = state;
-    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_STATE]);
-  }
-}
-
-
 static void
 on_nmclient_wireless_enabled_changed (PhoshWifiManager *self, GParamSpec *pspec, NMClient *nmclient)
 {
+  guint n_devs;
+
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
   g_return_if_fail (NM_IS_CLIENT (nmclient));
 
   if (use_nl80211_fallback (self))
     return;
 
+  n_devs = g_list_model_get_n_items (G_LIST_MODEL (self->devices));
+  for (guint i = 0; i < n_devs; i++) {
+    g_autoptr (PhoshWifiDevice) wdev = g_list_model_get_item (G_LIST_MODEL (self->devices), i);
+
+    wifi_dev_update_properties (wdev);
+  }
+
   update_properties (self);
 
-  if (self->ssid != NULL) {
+  if (self->ssid != NULL && !nm_client_wireless_get_enabled (nmclient)) {
     g_clear_pointer (&self->ssid, g_free);
     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SSID]);
   }
 }
 
 
+static PhoshWifiDevice *
+find_wifi_device_for_nm (PhoshWifiManager *self, NMDevice *nm_dev)
+{
+  guint n_devs = g_list_model_get_n_items (G_LIST_MODEL (self->devices));
+
+  for (guint i = 0; i < n_devs; i++) {
+    g_autoptr (PhoshWifiDevice) wdev = g_list_model_get_item (G_LIST_MODEL (self->devices), i);
+
+    if (NM_DEVICE (wdev->dev) == nm_dev)
+      return wdev;
+  }
+
+  return NULL;
+}
+
+
 /*
  * Active connections changed
  *
- * Look if we have a connection using a Wi-Fi device and listen
- * for changes on that connection.
+ * Match every active Wi-Fi connection to its corresponding PhoshWifiDevice
+ * so multiple adapters track independent connections simultaneously.
  */
 static void
 on_nmclient_active_connections_changed (PhoshWifiManager *self,
@@ -933,8 +1236,8 @@ on_nmclient_active_connections_changed (PhoshWifiManager *self,
                                         NMClient         *nmclient)
 {
   const GPtrArray *conns;
-  NMActiveConnection *conn;
-  gboolean found = FALSE;
+  g_autoptr (GPtrArray) matched_devs = g_ptr_array_new ();
+  guint n_devs;
 
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
   g_return_if_fail (NM_IS_CLIENT (nmclient));
@@ -944,78 +1247,201 @@ on_nmclient_active_connections_changed (PhoshWifiManager *self,
 
   conns = nm_client_get_active_connections (nmclient);
 
-  for (int i = 0; i < conns->len; i++) {
-    const char *type;
+  for (guint i = 0; conns && i < conns->len; i++) {
+    NMActiveConnection *conn = g_ptr_array_index (conns, i);
+    const char *type = nm_active_connection_get_connection_type (conn);
+    const GPtrArray *devs;
 
-    conn = g_ptr_array_index (conns, i);
-    type = nm_active_connection_get_connection_type (conn);
-
-    /* We only care about wireless connections */
-    if (g_strcmp0 (type, NM_SETTING_WIRELESS_SETTING_NAME))
+    if (g_strcmp0 (type, NM_SETTING_WIRELESS_SETTING_NAME) != 0)
       continue;
 
-    found = TRUE;
-    /* Is this still the same connection? */
-    if (conn != self->active) {
-      g_debug ("New active connection %p", conn);
-      cleanup_connection_device (self);
-      if (self->active)
-        g_signal_handlers_disconnect_by_data (self->active, self);
-      g_set_object (&self->active, conn);
-      g_signal_connect_swapped (self->active, "state-changed",
-                                G_CALLBACK (on_nm_active_connection_state_changed), self);
-      on_nm_active_connection_state_changed (self,
-                                             nm_active_connection_get_state (self->active),
-                                             nm_active_connection_get_state_reason (self->active),
-                                             self->active);
+    devs = nm_active_connection_get_devices (conn);
+    if (!devs || !devs->len)
+      continue;
+
+    for (guint j = 0; j < devs->len; j++) {
+      NMDevice *nm_dev = g_ptr_array_index (devs, j);
+      PhoshWifiDevice *wdev;
+
+      if (!NM_IS_DEVICE_WIFI (nm_dev))
+        continue;
+
+      wdev = find_wifi_device_for_nm (self, nm_dev);
+      if (wdev) {
+        g_ptr_array_add (matched_devs, wdev);
+        wifi_dev_set_active_connection (wdev, conn);
+      }
     }
-    check_connected_device (self);
-    break;
   }
 
-  /* Clean up if there's no active Wi-Fi connection */
-  if (!found) {
-    if (self->active)
-      g_signal_handlers_disconnect_by_data (self->active, self);
-    g_clear_object (&self->active);
-    cleanup_connection_device (self);
+  n_devs = g_list_model_get_n_items (G_LIST_MODEL (self->devices));
+  for (guint i = 0; i < n_devs; i++) {
+    g_autoptr (PhoshWifiDevice) wdev = g_list_model_get_item (G_LIST_MODEL (self->devices), i);
+
+    if (!g_ptr_array_find (matched_devs, wdev, NULL))
+      wifi_dev_set_active_connection (wdev, NULL);
   }
+
+  /* Keep primary manager mirrors in sync */
+  sync_from_primary (self);
 }
 
 
 static void
-setup_wifi_device (PhoshWifiManager *self, NMDeviceWifi *dev)
+on_primary_networks_items_changed (PhoshWifiManager *self,
+                                   guint             position,
+                                   guint             removed,
+                                   guint             added,
+                                   GListModel       *model)
 {
-  g_set_object (&self->dev, dev);
-  g_signal_connect_swapped (self->dev, "access-point-added",
-                            G_CALLBACK (on_nm_access_point_added), self);
-  g_signal_connect_swapped (self->dev, "access-point-removed",
-                            G_CALLBACK (on_nm_access_point_removed), self);
+  g_autofree gpointer *items = NULL;
 
-  refresh_access_points (self);
+  if (added > 0) {
+    items = g_new (gpointer, added);
+    for (guint i = 0; i < added; i++)
+      items[i] = g_list_model_get_item (model, position + i);
+  }
+
+  g_list_store_splice (self->networks, position, removed, items, added);
+
+  for (guint i = 0; i < added; i++)
+    g_object_unref (items[i]);
 }
 
 
 static void
-cleanup_wifi_device (PhoshWifiManager *self)
+sync_from_primary (PhoshWifiManager *self)
 {
-  if (self->dev == NULL)
+  PhoshWifiDevice *p = self->primary_dev;
+  gboolean present = g_list_model_get_n_items (G_LIST_MODEL (self->devices)) > 0;
+  gboolean enabled;
+  gboolean is_hotspot;
+  const char *icon_name;
+  const char *ssid;
+  NMActiveConnectionState state;
+  gboolean scanning;
+
+  if (use_nl80211_fallback (self))
     return;
 
-  g_list_store_remove_all (G_LIST_STORE (self->networks));
+  if (p) {
+    g_set_object (&self->dev, p->dev);
+    g_set_object (&self->active, p->active);
+    g_set_object (&self->ap, p->ap);
+    if (p->active)
+      g_set_object (&self->conn_dev, p->dev);
+    else
+      g_clear_object (&self->conn_dev);
+    enabled = p->enabled;
+    is_hotspot = p->is_hotspot_master;
+    icon_name = p->icon_name;
+    ssid = p->ssid;
+    state = p->state;
+    scanning = p->scanning;
+  } else {
+    g_clear_object (&self->dev);
+    g_clear_object (&self->active);
+    g_clear_object (&self->ap);
+    g_clear_object (&self->conn_dev);
+    enabled = FALSE;
+    is_hotspot = FALSE;
+    icon_name = "network-wireless-disabled-symbolic";
+    ssid = NULL;
+    state = NM_ACTIVE_CONNECTION_STATE_UNKNOWN;
+    scanning = FALSE;
+  }
 
-  g_signal_handlers_disconnect_by_data (self->dev, self);
-  g_clear_object (&self->dev);
+  if (self->present != present) {
+    self->present = present;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PRESENT]);
+  }
+  if (self->enabled != enabled) {
+    self->enabled = enabled;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_ENABLED]);
+  }
+  if (self->is_hotspot_master != is_hotspot) {
+    self->is_hotspot_master = is_hotspot;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_IS_HOTSPOT_MASTER]);
+  }
+  if (g_strcmp0 (self->icon_name, icon_name) != 0) {
+    self->icon_name = icon_name;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_ICON_NAME]);
+  }
+  if (g_strcmp0 (self->ssid, ssid) != 0) {
+    g_free (self->ssid);
+    self->ssid = g_strdup (ssid);
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SSID]);
+  }
+  if (self->state != state) {
+    self->state = state;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_STATE]);
+  }
+  if (self->scanning != scanning) {
+    self->scanning = scanning;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SCANNING]);
+  }
+}
+
+
+static void
+on_primary_dev_notify (PhoshWifiManager *self, GParamSpec *pspec, PhoshWifiDevice *dev)
+{
+  if (dev == self->primary_dev)
+    sync_from_primary (self);
+}
+
+
+static void
+set_primary_device (PhoshWifiManager *self, PhoshWifiDevice *wdev)
+{
+  if (self->primary_dev == wdev) {
+    sync_from_primary (self);
+    return;
+  }
+
+  if (self->primary_dev) {
+    g_signal_handlers_disconnect_by_data (self->primary_dev->networks, self);
+    g_signal_handlers_disconnect_by_data (self->primary_dev, self);
+    g_clear_object (&self->primary_dev);
+  }
+
+  g_list_store_remove_all (self->networks);
+
+  if (wdev) {
+    GListModel *pnet = G_LIST_MODEL (wdev->networks);
+    guint n_items = g_list_model_get_n_items (pnet);
+
+    self->primary_dev = g_object_ref (wdev);
+    for (guint i = 0; i < n_items; i++) {
+      g_autoptr (GObject) item = g_list_model_get_item (pnet, i);
+
+      g_list_store_append (self->networks, item);
+    }
+    g_signal_connect_swapped (pnet, "items-changed",
+                              G_CALLBACK (on_primary_networks_items_changed), self);
+    g_signal_connect_swapped (self->primary_dev, "notify",
+                              G_CALLBACK (on_primary_dev_notify), self);
+  }
+
+  sync_from_primary (self);
+}
+
+
+static void
+cleanup_all_wifi_devices (PhoshWifiManager *self)
+{
+  set_primary_device (self, NULL);
+  if (self->devices)
+    g_list_store_remove_all (self->devices);
 }
 
 
 static void
 on_nmclient_devices_changed (PhoshWifiManager *self, GParamSpec *pspec, NMClient *nmclient)
 {
-  gboolean have_wifi_dev = FALSE, present;
   const GPtrArray *devs;
-  NMDevice *dev;
-  NMDeviceWifi *wifi_dev = NULL;
+  guint i;
+  g_autoptr (PhoshWifiDevice) new_primary = NULL;
 
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
   g_return_if_fail (NM_IS_CLIENT (nmclient));
@@ -1023,40 +1449,57 @@ on_nmclient_devices_changed (PhoshWifiManager *self, GParamSpec *pspec, NMClient
   if (use_nl80211_fallback (self))
     return;
 
-  present = self->present;
-
   devs = nm_client_get_devices (nmclient);
-  if (!devs || !devs->len) {
-    update_properties (self);
-    cleanup_wifi_device (self);
-    self->present = FALSE;
-    if (self->present != present)
-      g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PRESENT]);
-    return;
-  }
 
-  for (int i = 0; i < devs->len; i++) {
-    dev = g_ptr_array_index (devs, i);
-    if (NM_IS_DEVICE_WIFI (dev)) {
-      g_debug ("Wi-Fi device connected at %d", i);
-      have_wifi_dev = TRUE;
-      wifi_dev = NM_DEVICE_WIFI (dev);
-      break;
+  /* Remove any tracked devices no longer reported by NetworkManager */
+  i = 0;
+  while (i < g_list_model_get_n_items (G_LIST_MODEL (self->devices))) {
+    g_autoptr (PhoshWifiDevice) wdev = g_list_model_get_item (G_LIST_MODEL (self->devices), i);
+    gboolean still_present = FALSE;
+
+    if (devs) {
+      for (guint j = 0; j < devs->len; j++) {
+        if (g_ptr_array_index (devs, j) == wdev->dev) {
+          still_present = TRUE;
+          break;
+        }
+      }
+    }
+
+    if (!still_present) {
+      g_message ("Wi-Fi device removed: %s", wdev->iface ? wdev->iface : "unknown");
+      g_list_store_remove (self->devices, i);
+    } else {
+      i++;
     }
   }
 
-  if (self->dev == wifi_dev)
-    return;
+  /* Append newly appearing Wi-Fi devices without breaking at the first one */
+  if (devs) {
+    for (guint j = 0; j < devs->len; j++) {
+      NMDevice *dev = g_ptr_array_index (devs, j);
 
-  cleanup_wifi_device (self);
+      if (!NM_IS_DEVICE_WIFI (dev))
+        continue;
 
-  if (have_wifi_dev)
-    setup_wifi_device (self, wifi_dev);
+      if (!find_wifi_device_for_nm (self, dev)) {
+        g_autoptr (PhoshWifiDevice) wdev = phosh_wifi_device_new (self, nmclient,
+                                                                  NM_DEVICE_WIFI (dev));
 
-  self->present = have_wifi_dev;
-  if (self->present != present)
-    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PRESENT]);
-  update_properties (self);
+        g_message ("Wi-Fi device added: %s", wdev->iface ? wdev->iface : "unknown");
+        g_list_store_append (self->devices, wdev);
+      }
+    }
+  }
+
+  /* Preserve current primary device if still present; otherwise promote index 0 */
+  if (self->primary_dev && find_wifi_device_for_nm (self, NM_DEVICE (self->primary_dev->dev)))
+    new_primary = g_object_ref (self->primary_dev);
+  else if (g_list_model_get_n_items (G_LIST_MODEL (self->devices)) > 0)
+    new_primary = g_list_model_get_item (G_LIST_MODEL (self->devices), 0);
+
+  set_primary_device (self, new_primary);
+  on_nmclient_active_connections_changed (self, NULL, nmclient);
 }
 
 
@@ -1593,16 +2036,13 @@ on_nmclient_running_changed (PhoshWifiManager *self, GParamSpec *pspec, NMClient
     g_clear_handle_id (&self->nl_poll_id, g_source_remove);
     self->nl_associated = FALSE;
     self->nl_strength = 0;
-    update_properties (self);
-    on_nmclient_active_connections_changed (self, NULL, self->nmclient);
     on_nmclient_devices_changed (self, NULL, self->nmclient);
   } else {
+    cleanup_all_wifi_devices (self);
     if (self->active) {
       g_signal_handlers_disconnect_by_data (self->active, self);
       g_clear_object (&self->active);
     }
-    cleanup_connection_device (self);
-    cleanup_wifi_device (self);
     start_nl80211_fallback (self);
   }
 }
@@ -1638,8 +2078,6 @@ on_nm_client_ready (GObject *obj, GAsyncResult *res, gpointer data)
                             G_CALLBACK (on_nmclient_devices_changed), self);
 
   if (nm_client_get_nm_running (self->nmclient)) {
-    update_properties (self);
-    on_nmclient_active_connections_changed (self, NULL, self->nmclient);
     on_nmclient_devices_changed (self, NULL, self->nmclient);
   } else {
     g_message ("NetworkManager not running on system bus, using nl80211 fallback");
@@ -1656,6 +2094,7 @@ phosh_wifi_manager_constructed (GObject *object)
   PhoshWifiManager *self = PHOSH_WIFI_MANAGER (object);
 
   self->networks = g_list_store_new (PHOSH_TYPE_WIFI_NETWORK);
+  self->devices = g_list_store_new (PHOSH_TYPE_WIFI_DEVICE);
 
   self->cancel = g_cancellable_new ();
   nm_client_new_async (self->cancel, on_nm_client_ready, self);
@@ -1672,11 +2111,6 @@ phosh_wifi_manager_dispose (GObject *object)
   g_cancellable_cancel (self->cancel);
   g_clear_object (&self->cancel);
 
-  if (self->ap) {
-    g_signal_handlers_disconnect_by_data (self->ap, self);
-    g_clear_object (&self->ap);
-  }
-
   if (self->nmclient) {
     g_signal_handlers_disconnect_by_data (self->nmclient, self);
     g_clear_object (&self->nmclient);
@@ -1684,16 +2118,16 @@ phosh_wifi_manager_dispose (GObject *object)
 
   g_clear_handle_id (&self->scanning_id, g_source_remove);
   g_clear_handle_id (&self->nl_poll_id, g_source_remove);
-  cleanup_connection_device (self);
-  cleanup_wifi_device (self);
 
-  if (self->active) {
-    g_signal_handlers_disconnect_by_data (self->active, self);
-    g_clear_object (&self->active);
-  }
+  cleanup_all_wifi_devices (self);
+  g_clear_object (&self->ap);
+  g_clear_object (&self->active);
+  g_clear_object (&self->conn_dev);
+  g_clear_object (&self->dev);
 
   g_clear_pointer (&self->ssid, g_free);
 
+  g_clear_object (&self->devices);
   g_clear_object (&self->networks);
 
   G_OBJECT_CLASS (phosh_wifi_manager_parent_class)->dispose (object);
@@ -1762,6 +2196,15 @@ phosh_wifi_manager_class_init (PhoshWifiManagerClass *klass)
    */
   props[PROP_NETWORKS] =
     g_param_spec_object ("networks", "", "",
+                         G_TYPE_LIST_STORE,
+                         G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+  /**
+   * PhoshWifiManager:devices:
+   *
+   * List of tracked Wi-Fi devices (PhoshWifiDevice)
+   */
+  props[PROP_DEVICES] =
+    g_param_spec_object ("devices", "", "",
                          G_TYPE_LIST_STORE,
                          G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
   /**
@@ -1900,6 +2343,11 @@ phosh_wifi_manager_set_hotspot_master (PhoshWifiManager *self, gboolean is_hotsp
   if (use_nl80211_fallback (self))
     return;
 
+  if (self->primary_dev) {
+    phosh_wifi_device_set_hotspot_master (self->primary_dev, is_hotspot_master);
+    return;
+  }
+
   g_return_if_fail (self->dev != NULL);
 
   if (self->is_hotspot_master == is_hotspot_master)
@@ -1931,52 +2379,12 @@ phosh_wifi_manager_get_networks (PhoshWifiManager *self)
 void
 phosh_wifi_manager_connect_network (PhoshWifiManager *self, PhoshWifiNetwork *network)
 {
-  NMAccessPoint *ap;
-  const GPtrArray *all_cnx;
-  g_autoptr (GPtrArray) wifi_cnx = NULL;
-  g_autoptr (GPtrArray) ap_cnx = NULL;
-
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
 
-  if (use_nl80211_fallback (self))
+  if (use_nl80211_fallback (self) || !self->primary_dev)
     return;
 
-  g_return_if_fail (NM_IS_CLIENT (self->nmclient));
-
-  if (!NM_IS_DEVICE_WIFI (self->dev)) {
-    g_debug ("Unable to connect to Wi-Fi network %s as Wi-Fi device is unavailable",
-             phosh_wifi_network_get_ssid (network));
-    return;
-  }
-
-  phosh_wifi_network_set_is_connecting (network, TRUE);
-  ap = phosh_wifi_network_get_best_access_point (network);
-
-  all_cnx = nm_client_get_connections (self->nmclient);
-  wifi_cnx = nm_device_filter_connections (NM_DEVICE (self->dev), all_cnx);
-  ap_cnx = nm_access_point_filter_connections (ap, wifi_cnx);
-
-  g_debug ("Found %d connections for %s",
-           ap_cnx->len,
-           phosh_wifi_network_get_ssid (network));
-
-  if (ap_cnx->len == 0) {
-    nm_client_add_and_activate_connection_async (self->nmclient,
-                                                 NULL,
-                                                 NM_DEVICE (self->dev),
-                                                 nm_object_get_path (NM_OBJECT (ap)),
-                                                 self->cancel,
-                                                 on_wifi_connection_added_and_activated,
-                                                 network);
-  } else {
-    nm_client_activate_connection_async (self->nmclient,
-                                         NULL,
-                                         NM_DEVICE (self->dev),
-                                         nm_object_get_path (NM_OBJECT (ap)),
-                                         self->cancel,
-                                         on_wifi_connection_activated,
-                                         network);
-  }
+  phosh_wifi_device_connect_network (self->primary_dev, network);
 }
 
 
@@ -1985,11 +2393,10 @@ phosh_wifi_manager_request_scan (PhoshWifiManager *self)
 {
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (self));
 
-  if (use_nl80211_fallback (self) || self->dev == NULL)
+  if (use_nl80211_fallback (self) || !self->primary_dev)
     return;
 
-  self->last_scan = nm_device_wifi_get_last_scan (self->dev);
-  nm_device_wifi_request_scan_async (self->dev, self->cancel, on_request_scan, self);
+  phosh_wifi_device_request_scan (self->primary_dev);
 }
 
 /**
@@ -2022,6 +2429,306 @@ NMActiveConnection *
 phosh_wifi_manager_get_active_connection (PhoshWifiManager *self)
 {
   g_return_val_if_fail (PHOSH_IS_WIFI_MANAGER (self), NULL);
+
+  return self->active;
+}
+
+
+GListStore *
+phosh_wifi_manager_get_devices (PhoshWifiManager *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_MANAGER (self), NULL);
+
+  return self->devices;
+}
+
+
+PhoshWifiDevice *
+phosh_wifi_manager_get_primary_device (PhoshWifiManager *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_MANAGER (self), NULL);
+
+  return self->primary_dev;
+}
+
+
+const char *
+phosh_wifi_device_get_iface (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), NULL);
+
+  return self->iface;
+}
+
+
+NMDeviceWifi *
+phosh_wifi_device_get_nm_device (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), NULL);
+
+  return self->dev;
+}
+
+
+guint8
+phosh_wifi_device_get_strength (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), 0);
+
+  return self->ap ? nm_access_point_get_strength (self->ap) : 0;
+}
+
+
+const char *
+phosh_wifi_device_get_icon_name (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), NULL);
+
+  return self->icon_name;
+}
+
+
+const char *
+phosh_wifi_device_get_ssid (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), NULL);
+
+  return self->ssid;
+}
+
+
+gboolean
+phosh_wifi_device_get_enabled (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), FALSE);
+
+  return self->enabled;
+}
+
+
+void
+phosh_wifi_device_set_enabled (PhoshWifiDevice *self, gboolean enabled)
+{
+  guint n_devs;
+
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (self));
+
+  if (!self->nmclient || !nm_client_get_nm_running (self->nmclient) || !self->dev)
+    return;
+
+  n_devs = self->manager ? g_list_model_get_n_items (G_LIST_MODEL (self->manager->devices)) : 1;
+
+  if (enabled) {
+    if (!nm_client_wireless_get_enabled (self->nmclient)) {
+      g_message ("Wi-Fi device %s: enabling NM WirelessEnabled",
+                 self->iface ? self->iface : "unknown");
+      nm_client_dbus_set_property (self->nmclient,
+                                   NM_DBUS_PATH,
+                                   NM_DBUS_INTERFACE,
+                                   "WirelessEnabled",
+                                   g_variant_new_boolean (TRUE),
+                                   -1,
+                                   NULL, NULL, NULL);
+    }
+    if (!nm_device_get_managed (NM_DEVICE (self->dev))) {
+      g_message ("Wi-Fi device %s: setting NM Managed=true",
+                 self->iface ? self->iface : "unknown");
+      set_dev_managed (self->nmclient, self->dev, TRUE);
+    }
+  } else if (n_devs <= 1) {
+    g_message ("Wi-Fi device %s (single adapter): setting NM WirelessEnabled=false",
+               self->iface ? self->iface : "unknown");
+    nm_client_dbus_set_property (self->nmclient,
+                                 NM_DBUS_PATH,
+                                 NM_DBUS_INTERFACE,
+                                 "WirelessEnabled",
+                                 g_variant_new_boolean (FALSE),
+                                 -1,
+                                 NULL, NULL, NULL);
+  } else {
+    g_message ("Wi-Fi device %s: setting NM Managed=false",
+               self->iface ? self->iface : "unknown");
+    set_dev_managed (self->nmclient, self->dev, FALSE);
+  }
+}
+
+
+gboolean
+phosh_wifi_device_get_present (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), FALSE);
+
+  return self->dev != NULL;
+}
+
+
+GListStore *
+phosh_wifi_device_get_networks (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), NULL);
+
+  return self->networks;
+}
+
+
+gboolean
+phosh_wifi_device_is_hotspot_master (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), FALSE);
+
+  return self->is_hotspot_master;
+}
+
+
+void
+phosh_wifi_device_set_hotspot_master (PhoshWifiDevice *self, gboolean is_hotspot_master)
+{
+  NMDeviceWifiCapabilities caps;
+  const char *wifi_mode;
+  const GPtrArray *connections;
+  NMConnection *hotspot_conn = NULL;
+
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (self));
+
+  if (!self->nmclient || !nm_client_get_nm_running (self->nmclient) || !self->dev)
+    return;
+
+  if (self->is_hotspot_master == is_hotspot_master)
+    return;
+
+  if (self->is_hotspot_master) {
+    if (self->active)
+      nm_client_deactivate_connection_async (self->nmclient,
+                                             self->active,
+                                             self->cancel,
+                                             on_hotspot_connection_deactivated,
+                                             NULL);
+    return;
+  }
+
+  caps = nm_device_wifi_get_capabilities (self->dev);
+  if (caps & NM_WIFI_DEVICE_CAP_AP)
+    wifi_mode = NM_SETTING_WIRELESS_MODE_AP;
+  else if (caps & NM_WIFI_DEVICE_CAP_ADHOC)
+    wifi_mode = NM_SETTING_WIRELESS_MODE_ADHOC;
+  else
+    return;
+
+  connections = nm_client_get_connections (self->nmclient);
+  for (guint i = 0; connections && i < connections->len; i++) {
+    NMConnection *conn = g_ptr_array_index (connections, i);
+    NMSettingWireless *s_wifi = nm_connection_get_setting_wireless (conn);
+
+    if (!s_wifi)
+      continue;
+    if (g_strcmp0 (nm_setting_wireless_get_mode (s_wifi), wifi_mode) != 0)
+      continue;
+    if (!nm_device_connection_compatible (NM_DEVICE (self->dev), conn, NULL))
+      continue;
+
+    hotspot_conn = conn;
+    break;
+  }
+
+  if (!hotspot_conn) {
+    g_autoptr (NMConnection) new_conn = create_hotspot_connection ("Phosh Hotspot", wifi_mode, caps);
+
+    nm_client_add_and_activate_connection_async (self->nmclient,
+                                                 new_conn,
+                                                 NM_DEVICE (self->dev),
+                                                 NULL,
+                                                 self->cancel,
+                                                 on_hotspot_connection_add_and_activated,
+                                                 NULL);
+  } else {
+    nm_client_activate_connection_async (self->nmclient,
+                                         hotspot_conn,
+                                         NM_DEVICE (self->dev),
+                                         NULL,
+                                         self->cancel,
+                                         on_hotspot_connection_activated,
+                                         NULL);
+  }
+}
+
+
+void
+phosh_wifi_device_connect_network (PhoshWifiDevice  *self,
+                                   PhoshWifiNetwork *network)
+{
+  NMAccessPoint *ap;
+  const GPtrArray *all_cnx;
+  g_autoptr (GPtrArray) wifi_cnx = NULL;
+  g_autoptr (GPtrArray) ap_cnx = NULL;
+
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (self));
+  g_return_if_fail (PHOSH_IS_WIFI_NETWORK (network));
+
+  if (!self->nmclient || !nm_client_get_nm_running (self->nmclient) || !self->dev)
+    return;
+
+  phosh_wifi_network_set_is_connecting (network, TRUE);
+  ap = phosh_wifi_network_get_best_access_point (network);
+
+  all_cnx = nm_client_get_connections (self->nmclient);
+  wifi_cnx = nm_device_filter_connections (NM_DEVICE (self->dev), all_cnx);
+  ap_cnx = nm_access_point_filter_connections (ap, wifi_cnx);
+
+  if (ap_cnx->len == 0) {
+    nm_client_add_and_activate_connection_async (self->nmclient,
+                                                 NULL,
+                                                 NM_DEVICE (self->dev),
+                                                 nm_object_get_path (NM_OBJECT (ap)),
+                                                 self->cancel,
+                                                 on_wifi_connection_added_and_activated,
+                                                 network);
+  } else {
+    nm_client_activate_connection_async (self->nmclient,
+                                         NULL,
+                                         NM_DEVICE (self->dev),
+                                         nm_object_get_path (NM_OBJECT (ap)),
+                                         self->cancel,
+                                         on_wifi_connection_activated,
+                                         network);
+  }
+}
+
+
+void
+phosh_wifi_device_request_scan (PhoshWifiDevice *self)
+{
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (self));
+
+  if (!self->nmclient || !nm_client_get_nm_running (self->nmclient) || !self->dev)
+    return;
+
+  self->last_scan = nm_device_wifi_get_last_scan (self->dev);
+  nm_device_wifi_request_scan_async (self->dev, self->cancel, on_wifi_dev_request_scan, self);
+}
+
+
+gboolean
+phosh_wifi_device_get_scanning (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), FALSE);
+
+  return self->scanning;
+}
+
+
+NMActiveConnectionState
+phosh_wifi_device_get_state (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), NM_ACTIVE_CONNECTION_STATE_UNKNOWN);
+
+  return self->state;
+}
+
+
+NMActiveConnection *
+phosh_wifi_device_get_active_connection (PhoshWifiDevice *self)
+{
+  g_return_val_if_fail (PHOSH_IS_WIFI_DEVICE (self), NULL);
 
   return self->active;
 }

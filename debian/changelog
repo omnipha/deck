@@ -1,3 +1,13 @@
+deck (0.59.0-1omnipha16) trixie; urgency=medium
+
+  * Track every NetworkManager Wi-Fi device via PhoshWifiDevice instead of
+    breaking at the first adapter, showing an independent quick-setting tile
+    and status page (state, SSID, scan, network list, per-device Managed
+    toggle) for each additional adapter while keeping single-adapter UI and
+    behavior unchanged (omnipha/deck#84).
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Sun, 20 Dec 2026 21:33:00 +0000
+
 deck (0.59.0-1omnipha15) trixie; urgency=medium
 
   * Add independent PHOSH_HOME_EDGE_SWIPE_HEIGHT (180 logical px) while

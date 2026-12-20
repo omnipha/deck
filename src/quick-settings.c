@@ -18,6 +18,7 @@
 #include "quick-setting.h"
 #include "quick-settings-box.h"
 #include "shell-priv.h"
+#include "wifi-info.h"
 #include "wifi-status-page.h"
 #include "wwan/wwan-manager.h"
 
@@ -44,6 +45,9 @@ struct _PhoshQuickSettings {
   GSettings *plugin_settings;
   PhoshPluginLoader *plugin_loader;
   GPtrArray *custom_quick_settings;
+
+  PhoshWifiManager *wifi_manager;
+  GHashTable *extra_wifi_settings; /* PhoshWifiDevice* -> PhoshQuickSetting* */
 };
 
 G_DEFINE_TYPE (PhoshQuickSettings, phosh_quick_settings, GTK_TYPE_BIN);
@@ -83,10 +87,27 @@ on_wifi_clicked (PhoshQuickSettings *self, PhoshQuickSetting *child)
 {
   PhoshShell *shell = phosh_shell_get_default ();
   PhoshWifiManager *manager;
+  GListStore *devices;
   gboolean enabled;
 
   manager = phosh_shell_get_wifi_manager (shell);
   g_return_if_fail (PHOSH_IS_WIFI_MANAGER (manager));
+
+  devices = phosh_wifi_manager_get_devices (manager);
+  if (devices && g_list_model_get_n_items (G_LIST_MODEL (devices)) > 1) {
+    PhoshWifiDevice *primary = phosh_wifi_manager_get_primary_device (manager);
+
+    if (primary) {
+      enabled = phosh_wifi_device_get_enabled (primary);
+      g_message ("Wi-Fi quick-setting clicked (%s): toggling %s %s -> %s",
+                 G_OBJECT_TYPE_NAME (child),
+                 phosh_wifi_device_get_iface (primary),
+                 enabled ? "on" : "off",
+                 !enabled ? "on" : "off");
+      phosh_wifi_device_set_enabled (primary, !enabled);
+      return;
+    }
+  }
 
   enabled = phosh_wifi_manager_get_enabled (manager);
   g_message ("Wi-Fi quick-setting clicked (%s): toggling WirelessEnabled %s -> %s",
@@ -94,6 +115,109 @@ on_wifi_clicked (PhoshQuickSettings *self, PhoshQuickSetting *child)
              enabled ? "true" : "false",
              !enabled ? "true" : "false");
   phosh_wifi_manager_set_enabled (manager, !enabled);
+}
+
+
+static void
+on_extra_wifi_clicked (PhoshQuickSettings *self, PhoshQuickSetting *child)
+{
+  PhoshWifiDevice *dev = g_object_get_data (G_OBJECT (child), "phosh-wifi-device");
+  gboolean enabled;
+
+  g_return_if_fail (PHOSH_IS_WIFI_DEVICE (dev));
+
+  enabled = phosh_wifi_device_get_enabled (dev);
+  g_message ("Wi-Fi quick-setting clicked (%s): toggling %s %s -> %s",
+             G_OBJECT_TYPE_NAME (child),
+             phosh_wifi_device_get_iface (dev),
+             enabled ? "on" : "off",
+             !enabled ? "on" : "off");
+  phosh_wifi_device_set_enabled (dev, !enabled);
+}
+
+
+static void
+sync_extra_wifi_settings (PhoshQuickSettings *self)
+{
+  GListModel *devices;
+  g_autoptr (PhoshWifiDevice) primary = NULL;
+  guint n_devs;
+  GHashTableIter iter;
+  gpointer key, val;
+  g_autoptr (GPtrArray) to_remove = g_ptr_array_new ();
+
+  if (!self->wifi_manager || !self->extra_wifi_settings)
+    return;
+
+  devices = G_LIST_MODEL (phosh_wifi_manager_get_devices (self->wifi_manager));
+  if (!devices)
+    return;
+
+  n_devs = g_list_model_get_n_items (devices);
+  primary = n_devs > 0 ? g_list_model_get_item (devices, 0) : NULL;
+
+  /* Mark tiles whose device disappeared or got promoted to primary (index 0) */
+  g_hash_table_iter_init (&iter, self->extra_wifi_settings);
+  while (g_hash_table_iter_next (&iter, &key, &val)) {
+    PhoshWifiDevice *wdev = PHOSH_WIFI_DEVICE (key);
+    gboolean keep = FALSE;
+
+    if (wdev != primary) {
+      for (guint i = 1; i < n_devs; i++) {
+        g_autoptr (PhoshWifiDevice) cur = g_list_model_get_item (devices, i);
+
+        if (cur == wdev) {
+          keep = TRUE;
+          break;
+        }
+      }
+    }
+
+    if (!keep)
+      g_ptr_array_add (to_remove, g_object_ref (wdev));
+  }
+
+  for (guint i = 0; i < to_remove->len; i++) {
+    PhoshWifiDevice *wdev = g_ptr_array_index (to_remove, i);
+    PhoshQuickSetting *qs = g_hash_table_lookup (self->extra_wifi_settings, wdev);
+
+    if (qs) {
+      g_signal_handlers_disconnect_by_data (qs, self);
+      phosh_quick_settings_box_remove (self->box, qs);
+    }
+    g_hash_table_remove (self->extra_wifi_settings, wdev);
+    g_object_unref (wdev);
+  }
+
+  /* Add tiles for every non-primary Wi-Fi device */
+  for (guint i = 1; i < n_devs; i++) {
+    g_autoptr (PhoshWifiDevice) wdev = g_list_model_get_item (devices, i);
+    GtkWidget *icon;
+    GtkWidget *page;
+    GtkWidget *qs;
+
+    if (g_hash_table_contains (self->extra_wifi_settings, wdev))
+      continue;
+
+    icon = phosh_wifi_info_new_for_device (self->wifi_manager, wdev);
+    page = phosh_wifi_status_page_new_for_device (self->wifi_manager, wdev);
+    qs = phosh_quick_setting_new (PHOSH_STATUS_PAGE (page));
+    gtk_widget_set_visible (qs, TRUE);
+    phosh_quick_setting_set_status_icon (PHOSH_QUICK_SETTING (qs), PHOSH_STATUS_ICON (icon));
+    g_object_bind_property (icon, "present", qs, "sensitive", G_BINDING_SYNC_CREATE);
+    phosh_quick_setting_set_long_press_action_name (PHOSH_QUICK_SETTING (qs),
+                                                    "panel.launch-panel");
+    phosh_quick_setting_set_long_press_action_target (PHOSH_QUICK_SETTING (qs),
+                                                      "(\"wifi\", @av [])");
+    g_object_set_data_full (G_OBJECT (qs), "phosh-wifi-device",
+                            g_object_ref (wdev), g_object_unref);
+    g_signal_connect_swapped (qs, "clicked", G_CALLBACK (on_extra_wifi_clicked), self);
+
+    phosh_quick_settings_box_add (self->box, PHOSH_QUICK_SETTING (qs));
+    g_hash_table_insert (self->extra_wifi_settings,
+                         g_object_ref (wdev),
+                         PHOSH_QUICK_SETTING (qs));
+  }
 }
 
 
@@ -273,6 +397,15 @@ phosh_quick_settings_dispose (GObject *object)
 {
   PhoshQuickSettings *self = PHOSH_QUICK_SETTINGS (object);
 
+  if (self->wifi_manager) {
+    GListStore *devs = phosh_wifi_manager_get_devices (self->wifi_manager);
+
+    if (devs)
+      g_signal_handlers_disconnect_by_data (devs, self);
+    g_clear_object (&self->wifi_manager);
+  }
+  g_clear_pointer (&self->extra_wifi_settings, g_hash_table_destroy);
+
   g_clear_object (&self->plugin_settings);
   g_clear_object (&self->plugin_loader);
   if (self->custom_quick_settings) {
@@ -337,6 +470,18 @@ phosh_quick_settings_init (PhoshQuickSettings *self)
                            G_CALLBACK (load_custom_quick_settings), self, G_CONNECT_SWAPPED);
 
   load_custom_quick_settings (self, NULL, NULL);
+
+  self->extra_wifi_settings = g_hash_table_new_full (g_direct_hash, g_direct_equal,
+                                                     g_object_unref, NULL);
+  self->wifi_manager = g_object_ref (phosh_shell_get_wifi_manager (phosh_shell_get_default ()));
+  if (self->wifi_manager && phosh_wifi_manager_get_devices (self->wifi_manager)) {
+    g_signal_connect_object (phosh_wifi_manager_get_devices (self->wifi_manager),
+                             "items-changed",
+                             G_CALLBACK (sync_extra_wifi_settings),
+                             self,
+                             G_CONNECT_SWAPPED);
+    sync_extra_wifi_settings (self);
+  }
 }
 
 

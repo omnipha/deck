@@ -7,6 +7,7 @@
 #pragma once
 
 #include "status-page.h"
+#include "wifi-manager.h"
 
 G_BEGIN_DECLS
 
@@ -15,5 +16,7 @@ G_DECLARE_FINAL_TYPE (PhoshWifiStatusPage, phosh_wifi_status_page, PHOSH, WIFI_S
                       PhoshStatusPage)
 
 GtkWidget *phosh_wifi_status_page_new (void);
+GtkWidget *phosh_wifi_status_page_new_for_device (PhoshWifiManager *manager,
+                                                  PhoshWifiDevice  *device);
 
 G_END_DECLS
