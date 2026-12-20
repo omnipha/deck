@@ -113,6 +113,7 @@
   <object class="PhoshBatteryInfo" id="batteryinfo">
     <property name="visible">1</property>
     <property name="pixel-size">16</property>
+    <property name="show-supply-info">1</property>
   </object>
   <object class="PhoshRotateInfo" id="rotateinfo">
     <property name="visible">1</property>

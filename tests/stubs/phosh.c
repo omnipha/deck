@@ -13,6 +13,7 @@
 
 static PhoshToplevelManager *toplevel_manager = NULL;
 static PhoshBackgroundManager *background_manager = NULL;
+static PhoshBatteryManager *battery_manager = NULL;
 static GObject *shell = NULL;
 static GObject *wifi_manager = NULL;
 
@@ -116,6 +117,16 @@ PhoshLockscreenManager *
 phosh_shell_get_lockscreen_manager (PhoshShell *self)
 {
   return NULL;
+}
+
+
+PhoshBatteryManager *
+phosh_shell_get_battery_manager (PhoshShell *self)
+{
+  if (battery_manager == NULL)
+    battery_manager = phosh_battery_manager_new ();
+
+  return battery_manager;
 }
 
 

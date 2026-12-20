@@ -126,6 +126,7 @@ tests_unit = [
   'app-grid-folder-button',
   'app-list-model',
   'auto-brightness-bucket',
+  'battery-info',
   'camera-manager',
   'connectivity-info',
   'css',
