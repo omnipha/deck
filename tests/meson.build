@@ -172,7 +172,9 @@ sh = find_program('sh')
 test(
   'chromium-singleton-lock',
   sh,
-  args: [meson.project_source_root() / 'contrib/console-ui/chromium/test-singleton-lock.sh'],
+  args: [
+    meson.project_source_root() / 'contrib/console-ui/chromium/test-singleton-lock.sh',
+  ],
   suite: ['unit'],
   is_parallel: true,
 )
