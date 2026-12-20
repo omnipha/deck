@@ -13,7 +13,10 @@
 #include "phosh-config.h"
 
 #include "battery-info.h"
+#include "battery-manager.h"
 #include "shell-priv.h"
+
+#include <math.h>
 
 /**
  * PhoshBatteryInfo:
@@ -24,6 +27,7 @@
 enum {
   PROP_0,
   PROP_SHOW_DETAIL,
+  PROP_SHOW_SUPPLY_INFO,
   PROP_PRESENT,
   PROP_LAST_PROP
 };
@@ -31,13 +35,89 @@ static GParamSpec *props[PROP_LAST_PROP];
 
 
 typedef struct _PhoshBatteryInfo {
-  PhoshStatusIcon parent;
-  gboolean        present;
-  gboolean        show_detail;
+  PhoshStatusIcon      parent;
+  PhoshBatteryManager *battery_manager;
+  gboolean             present;
+  gboolean             show_detail;
+  gboolean             show_supply_info;
 } PhoshBatteryInfo;
 
 
 G_DEFINE_TYPE (PhoshBatteryInfo, phosh_battery_info, PHOSH_TYPE_STATUS_ICON)
+
+
+static char *
+format_battery_info (uint     percent,
+                     gboolean show_supply_info,
+                     gboolean supply_connected,
+                     double   supply_voltage,
+                     gboolean charging,
+                     double   charging_power)
+{
+  g_autofree char *voltage_str = NULL;
+  g_autofree char *power_str = NULL;
+
+  if (!show_supply_info || !supply_connected)
+    return g_strdup_printf ("%u%%", percent);
+
+  if (supply_voltage > 0.0) {
+    if (fabs (supply_voltage - round (supply_voltage)) < 0.05)
+      voltage_str = g_strdup_printf ("%.0f V", round (supply_voltage));
+    else
+      voltage_str = g_strdup_printf ("%.1f V", supply_voltage);
+  }
+
+  if (charging && charging_power >= 0.0)
+    power_str = g_strdup_printf ("%.1f W", charging_power);
+
+  if (voltage_str && power_str)
+    return g_strdup_printf ("%u%%\n%s · %s", percent, voltage_str, power_str);
+
+  if (voltage_str)
+    return g_strdup_printf ("%u%% · %s", percent, voltage_str);
+
+  if (power_str)
+    return g_strdup_printf ("%u%% · %s", percent, power_str);
+
+  return g_strdup_printf ("%u%%", percent);
+}
+
+
+static void
+update_info (PhoshBatteryInfo *self)
+{
+  uint percent = 0;
+  gboolean supply_connected = FALSE;
+  double supply_voltage = 0.0;
+  gboolean charging = FALSE;
+  double charging_power = -1.0;
+  g_autofree char *info = NULL;
+
+  if (self->battery_manager) {
+    g_object_get (self->battery_manager,
+                  "percent", &percent,
+                  "supply-connected", &supply_connected,
+                  "supply-voltage", &supply_voltage,
+                  "charging", &charging,
+                  "charging-power", &charging_power,
+                  NULL);
+  }
+
+  info = format_battery_info (percent,
+                              self->show_supply_info,
+                              supply_connected,
+                              supply_voltage,
+                              charging,
+                              charging_power);
+  phosh_status_icon_set_info (PHOSH_STATUS_ICON (self), info);
+}
+
+
+static void
+on_battery_manager_changed (PhoshBatteryInfo *self)
+{
+  update_info (self);
+}
 
 
 static void
@@ -65,6 +145,9 @@ phosh_battery_info_set_property (GObject      *object,
   case PROP_SHOW_DETAIL:
     phosh_battery_info_set_show_detail (self, g_value_get_boolean (value));
     break;
+  case PROP_SHOW_SUPPLY_INFO:
+    phosh_battery_info_set_show_supply_info (self, g_value_get_boolean (value));
+    break;
   case PROP_PRESENT:
     phosh_battery_info_set_present (self, g_value_get_boolean (value));
     break;
@@ -87,6 +170,9 @@ phosh_battery_info_get_property (GObject    *object,
   case PROP_SHOW_DETAIL:
     g_value_set_boolean (value, self->show_detail);
     break;
+  case PROP_SHOW_SUPPLY_INFO:
+    g_value_set_boolean (value, self->show_supply_info);
+    break;
   case PROP_PRESENT:
     g_value_set_boolean (value, self->present);
     break;
@@ -97,6 +183,16 @@ phosh_battery_info_get_property (GObject    *object,
 }
 
 
+static void
+phosh_battery_info_dispose (GObject *object)
+{
+  PhoshBatteryInfo *self = PHOSH_BATTERY_INFO (object);
+
+  g_clear_object (&self->battery_manager);
+
+  G_OBJECT_CLASS (phosh_battery_info_parent_class)->dispose (object);
+}
+
 
 static void
 phosh_battery_info_class_init (PhoshBatteryInfoClass *klass)
@@ -106,6 +202,7 @@ phosh_battery_info_class_init (PhoshBatteryInfoClass *klass)
 
   object_class->get_property = phosh_battery_info_get_property;
   object_class->set_property = phosh_battery_info_set_property;
+  object_class->dispose = phosh_battery_info_dispose;
 
   gtk_widget_class_set_css_name (widget_class, "phosh-battery-info");
 
@@ -119,6 +216,17 @@ phosh_battery_info_class_init (PhoshBatteryInfoClass *klass)
                           FALSE,
                           G_PARAM_CONSTRUCT |
                           G_PARAM_READWRITE |
+                          G_PARAM_STATIC_STRINGS);
+  /**
+   * PhoshBatteryInfo:show-supply-info
+   *
+   * Whether to show negotiated supply voltage and charging power in info
+   */
+  props[PROP_SHOW_SUPPLY_INFO] =
+    g_param_spec_boolean ("show-supply-info", "", "",
+                          FALSE,
+                          G_PARAM_READWRITE |
+                          G_PARAM_EXPLICIT_NOTIFY |
                           G_PARAM_STATIC_STRINGS);
   /**
    * PhoshBatteryInfo:present
@@ -136,27 +244,14 @@ phosh_battery_info_class_init (PhoshBatteryInfoClass *klass)
 }
 
 
-static gboolean
-transform_percent_to_info (GBinding     *binding,
-                           const GValue *from_value,
-                           GValue       *to_value,
-                           gpointer      user_data)
-{
-  uint percent = g_value_get_uint (from_value);
-  char *info;
-
-  info = g_strdup_printf ("%u%%", percent);
-  g_value_take_string (to_value, info);
-  return TRUE;
-}
-
-
 static void
 phosh_battery_info_init (PhoshBatteryInfo *self)
 {
   GtkWidget *percentage_label = gtk_label_new (NULL);
   PhoshShell *shell = phosh_shell_get_default ();
   PhoshBatteryManager *battery_manager = phosh_shell_get_battery_manager (shell);
+
+  self->battery_manager = g_object_ref (battery_manager);
 
   phosh_status_icon_set_extra_widget (PHOSH_STATUS_ICON (self), percentage_label);
   g_object_bind_property (self,
@@ -186,15 +281,33 @@ phosh_battery_info_init (PhoshBatteryInfo *self)
                           "icon-name",
                           G_BINDING_SYNC_CREATE);
 
-  g_object_bind_property_full (battery_manager,
-                               "percent",
-                               self,
-                               "info",
-                               G_BINDING_SYNC_CREATE,
-                               transform_percent_to_info,
-                               NULL,
-                               NULL,
-                               NULL);
+  g_signal_connect_object (battery_manager,
+                           "notify::percent",
+                           G_CALLBACK (on_battery_manager_changed),
+                           self,
+                           G_CONNECT_SWAPPED);
+  g_signal_connect_object (battery_manager,
+                           "notify::supply-connected",
+                           G_CALLBACK (on_battery_manager_changed),
+                           self,
+                           G_CONNECT_SWAPPED);
+  g_signal_connect_object (battery_manager,
+                           "notify::supply-voltage",
+                           G_CALLBACK (on_battery_manager_changed),
+                           self,
+                           G_CONNECT_SWAPPED);
+  g_signal_connect_object (battery_manager,
+                           "notify::charging",
+                           G_CALLBACK (on_battery_manager_changed),
+                           self,
+                           G_CONNECT_SWAPPED);
+  g_signal_connect_object (battery_manager,
+                           "notify::charging-power",
+                           G_CALLBACK (on_battery_manager_changed),
+                           self,
+                           G_CONNECT_SWAPPED);
+
+  update_info (self);
 }
 
 
@@ -224,4 +337,28 @@ phosh_battery_info_get_show_detail (PhoshBatteryInfo *self)
   g_return_val_if_fail (PHOSH_IS_BATTERY_INFO (self), FALSE);
 
   return self->show_detail;
+}
+
+
+void
+phosh_battery_info_set_show_supply_info (PhoshBatteryInfo *self, gboolean show)
+{
+  g_return_if_fail (PHOSH_IS_BATTERY_INFO (self));
+
+  show = !!show;
+  if (self->show_supply_info == show)
+    return;
+
+  self->show_supply_info = show;
+  update_info (self);
+  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SHOW_SUPPLY_INFO]);
+}
+
+
+gboolean
+phosh_battery_info_get_show_supply_info (PhoshBatteryInfo *self)
+{
+  g_return_val_if_fail (PHOSH_IS_BATTERY_INFO (self), FALSE);
+
+  return self->show_supply_info;
 }
