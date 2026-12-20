@@ -108,6 +108,21 @@ phosh_toplevel_get_parent_handle (PhoshToplevel *self)
   return NULL;
 }
 
+struct wl_output *
+phosh_toplevel_get_output (PhoshToplevel *self)
+{
+  g_return_val_if_fail (PHOSH_IS_TOPLEVEL (self), NULL);
+  return NULL;
+}
+
+
+void
+phosh_toplevel_move_to_output (PhoshToplevel *self, struct wl_output *output)
+{
+  g_return_if_fail (PHOSH_IS_TOPLEVEL (self));
+}
+
+
 PhoshToplevel *
 phosh_toplevel_new_from_handle (struct zwlr_foreign_toplevel_handle_v1 *handle)
 {

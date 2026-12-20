@@ -23,7 +23,7 @@
     ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
     THIS SOFTWARE.
   </copyright>
-  <interface name="phosh_private" version="8">
+  <interface name="phosh_private" version="9">
     <description summary="Phone shell extensions">
       Private protocol between phosh and the compositor.
 
@@ -110,6 +110,16 @@
       <arg name="id" type="new_id" interface="phosh_private_thumbnail"/>
       <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
       <arg name="layer_surface" type="object" interface="zwlr_layer_surface_v1"/>
+    </request>
+
+    <request name="move_to_output" since="9">
+      <description summary="move a toplevel to an output">
+        Moves the given foreign toplevel window to the specified output,
+        re-arranging it to fit the target output (maximized, tiled,
+        fullscreen, or centered if floating).
+      </description>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+      <arg name="output" type="object" interface="wl_output"/>
     </request>
 
   </interface>

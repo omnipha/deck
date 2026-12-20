@@ -128,19 +128,33 @@ create_new_activity (PhoshOverview *self,
   phosh_shell_get_usable_area (shell, NULL, NULL, &width, &height);
 
   if (toplevel) {
+    PhoshMonitorManager *monitor_manager = phosh_shell_get_monitor_manager (shell);
+    gboolean can_move = monitor_manager &&
+                        phosh_monitor_manager_get_num_monitors (monitor_manager) > 1;
+
     maximized = phosh_toplevel_is_maximized (toplevel);
     fullscreen = phosh_toplevel_is_fullscreen (toplevel);
+    activity = g_object_new (PHOSH_TYPE_ACTIVITY,
+                             "app-info", info,
+                             "app-id", app_id,
+                             "parent-app-id", parent_app_id,
+                             "win-width", width,
+                             "win-height", height,
+                             "maximized", maximized,
+                             "fullscreen", fullscreen,
+                             "can-move-output", can_move,
+                             NULL);
+  } else {
+    activity = g_object_new (PHOSH_TYPE_ACTIVITY,
+                             "app-info", info,
+                             "app-id", app_id,
+                             "parent-app-id", parent_app_id,
+                             "win-width", width,
+                             "win-height", height,
+                             "maximized", maximized,
+                             "fullscreen", fullscreen,
+                             NULL);
   }
-
-  activity = g_object_new (PHOSH_TYPE_ACTIVITY,
-                           "app-info", info,
-                           "app-id", app_id,
-                           "parent-app-id", parent_app_id,
-                           "win-width", width,
-                           "win-height", height,
-                           "maximized", maximized,
-                           "fullscreen", fullscreen,
-                           NULL);
 
   g_object_connect (activity,
                     "swapped-signal::clicked", on_activity_clicked, self,
@@ -363,6 +377,72 @@ on_activity_fullscreened (PhoshOverview *self, gboolean fullscreen, PhoshActivit
 
 
 static void
+on_activity_move_output (PhoshOverview *self, PhoshActivity *activity)
+{
+  PhoshMonitorManager *monitor_manager;
+  PhoshToplevel *toplevel;
+  struct wl_output *current_output;
+  int n_monitors, next_idx = 0;
+  PhoshMonitor *target;
+
+  g_return_if_fail (PHOSH_IS_OVERVIEW (self));
+  g_return_if_fail (PHOSH_IS_ACTIVITY (activity));
+
+  toplevel = g_object_get_data (G_OBJECT (activity), "toplevel");
+  g_return_if_fail (PHOSH_IS_TOPLEVEL (toplevel));
+
+  monitor_manager = phosh_shell_get_monitor_manager (phosh_shell_get_default ());
+  if (!monitor_manager)
+    return;
+  n_monitors = phosh_monitor_manager_get_num_monitors (monitor_manager);
+  if (n_monitors < 2)
+    return;
+
+  current_output = phosh_toplevel_get_output (toplevel);
+  if (current_output) {
+    for (int i = 0; i < n_monitors; i++) {
+      PhoshMonitor *m = phosh_monitor_manager_get_monitor (monitor_manager, i);
+      if (m && phosh_monitor_get_wl_output (m) == current_output) {
+        next_idx = (i + 1) % n_monitors;
+        break;
+      }
+    }
+  }
+
+  target = phosh_monitor_manager_get_monitor (monitor_manager, next_idx);
+  if (!target || !phosh_monitor_get_wl_output (target))
+    return;
+
+  g_debug ("Moving %s (%s) to monitor %s",
+           phosh_activity_get_app_id (activity),
+           phosh_toplevel_get_title (toplevel),
+           target->name);
+  phosh_toplevel_move_to_output (toplevel, phosh_monitor_get_wl_output (target));
+}
+
+
+static void
+on_n_monitors_changed (PhoshOverview *self, GParamSpec *pspec, PhoshMonitorManager *monitor_manager)
+{
+  PhoshOverviewPrivate *priv;
+  g_autoptr (GList) children = NULL;
+  gboolean can_move;
+
+  g_return_if_fail (PHOSH_IS_OVERVIEW (self));
+  g_return_if_fail (PHOSH_IS_MONITOR_MANAGER (monitor_manager));
+  priv = phosh_overview_get_instance_private (self);
+
+  can_move = phosh_monitor_manager_get_num_monitors (monitor_manager) > 1;
+  children = gtk_container_get_children (GTK_CONTAINER (priv->carousel_running_activities));
+  for (GList *l = children; l; l = l->next) {
+    PhoshActivity *activity = PHOSH_ACTIVITY (l->data);
+    gboolean has_toplevel = g_object_get_data (G_OBJECT (activity), "toplevel") != NULL;
+    g_object_set (activity, "can-move-output", can_move && has_toplevel, NULL);
+  }
+}
+
+
+static void
 on_toplevel_closed (PhoshToplevel *toplevel, PhoshOverview *overview)
 {
   PhoshActivity *activity;
@@ -542,12 +622,18 @@ toplevel_to_activity (PhoshOverview *self, PhoshToplevel *toplevel)
 
   phosh_shell_get_usable_area (phosh_shell_get_default (), NULL, NULL, &width, &height);
   if (activity) {
+    PhoshMonitorManager *monitor_manager =
+      phosh_shell_get_monitor_manager (phosh_shell_get_default ());
+    gboolean can_move = monitor_manager &&
+                        phosh_monitor_manager_get_num_monitors (monitor_manager) > 1;
+
     g_debug ("Using existing activity for '%s' (%s)", app_id, title);
     g_object_set (activity,
                   "win-width", width,
                   "win-height", height,
                   "maximized", phosh_toplevel_is_maximized (toplevel),
                   "fullscreen", phosh_toplevel_is_fullscreen (toplevel),
+                  "can-move-output", can_move,
                   NULL);
 
     g_object_set_data (G_OBJECT (activity), "startup-id", NULL);
@@ -563,6 +649,7 @@ toplevel_to_activity (PhoshOverview *self, PhoshToplevel *toplevel)
   g_object_connect (activity,
                     "swapped-signal::closed", on_activity_closed, self,
                     "swapped-signal::fullscreened", on_activity_fullscreened, self,
+                    "swapped-signal::move-output", on_activity_move_output, self,
                     "swapped-signal::notify::has-focus", on_activity_has_focus_changed, self,
                     "swapped-signal::resized", on_activity_resized, self,
                     NULL);
@@ -750,6 +837,8 @@ phosh_overview_constructed (GObject *object)
   PhoshOverview *self = PHOSH_OVERVIEW (object);
   PhoshToplevelManager *toplevel_manager =
     phosh_shell_get_toplevel_manager (phosh_shell_get_default ());
+  PhoshMonitorManager *monitor_manager =
+    phosh_shell_get_monitor_manager (phosh_shell_get_default ());
 
   G_OBJECT_CLASS (phosh_overview_parent_class)->constructed (object);
 
@@ -758,6 +847,14 @@ phosh_overview_constructed (GObject *object)
                     "swapped-object-signal::toplevel-changed", on_toplevel_changed, self,
                     "swapped-object-signal::toplevel-missing", on_toplevel_missing, self,
                     NULL);
+
+  if (monitor_manager) {
+    g_signal_connect_object (monitor_manager,
+                             "notify::n-monitors",
+                             G_CALLBACK (on_n_monitors_changed),
+                             self,
+                             G_CONNECT_SWAPPED);
+  }
 
   get_running_activities (self);
 }

@@ -45,6 +45,30 @@ phosh_shell_get_primary_monitor (PhoshShell *self)
   return NULL;
 }
 
+PhoshMonitorManager *
+phosh_shell_get_monitor_manager (PhoshShell *self)
+{
+  return NULL;
+}
+
+GType
+phosh_monitor_manager_get_type (void)
+{
+  return G_TYPE_OBJECT;
+}
+
+guint
+phosh_monitor_manager_get_num_monitors (PhoshMonitorManager *self)
+{
+  return 0;
+}
+
+PhoshMonitor *
+phosh_monitor_manager_get_monitor (PhoshMonitorManager *self, guint num)
+{
+  return NULL;
+}
+
 PhoshToplevelManager*
 phosh_shell_get_toplevel_manager (PhoshShell *self)
 {

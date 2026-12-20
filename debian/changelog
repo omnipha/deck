@@ -1,3 +1,14 @@
+deck (0.59.0-1omnipha17) trixie; urgency=medium
+
+  * Bump phosh_private to version 9 (gracefully skipping on older
+    compositors), track wl_output enter/leave in PhoshToplevel, add
+    phosh_toplevel_get_output() and phosh_toplevel_move_to_output(), and
+    show a move-to-next-display button on PhoshActivity cards in the overview
+    when more than one monitor is connected
+    (omnipha/linux-qualcomm-sm8350#178).
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Sun, 20 Dec 2026 22:30:00 +0000
+
 deck (0.59.0-1omnipha16) trixie; urgency=medium
 
   * Track every NetworkManager Wi-Fi device via PhoshWifiDevice instead of

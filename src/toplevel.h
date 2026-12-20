@@ -22,6 +22,8 @@ gboolean phosh_toplevel_is_configured (PhoshToplevel *self);
 gboolean phosh_toplevel_is_activated (PhoshToplevel *self);
 gboolean phosh_toplevel_is_maximized (PhoshToplevel *self);
 gboolean phosh_toplevel_is_fullscreen (PhoshToplevel *self);
+struct wl_output *phosh_toplevel_get_output (PhoshToplevel *self);
 void phosh_toplevel_activate (PhoshToplevel *self, struct wl_seat *seat);
 void phosh_toplevel_close (PhoshToplevel *self);
 void phosh_toplevel_fullscreen (PhoshToplevel *self, gboolean fullscreen);
+void phosh_toplevel_move_to_output (PhoshToplevel *self, struct wl_output *output);

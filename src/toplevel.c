@@ -9,6 +9,7 @@
 #define G_LOG_DOMAIN "phosh-toplevel"
 
 #include "toplevel.h"
+#include "phosh-wayland.h"
 
 #include <gdk/gdkwayland.h>
 
@@ -44,6 +45,7 @@ struct _PhoshToplevel {
   gboolean configured, activated, maximized, fullscreen;
   char *title;
   char *app_id;
+  GPtrArray *outputs;
 };
 
 G_DEFINE_TYPE (PhoshToplevel, phosh_toplevel, G_TYPE_OBJECT);
@@ -88,6 +90,14 @@ handle_zwlr_foreign_toplevel_handle_output_enter (void                          
                                                   struct zwlr_foreign_toplevel_handle_v1 *handle,
                                                   struct wl_output                       *output)
 {
+  PhoshToplevel *self = data;
+
+  g_return_if_fail (PHOSH_IS_TOPLEVEL (self));
+  if (!output)
+    return;
+
+  if (!g_ptr_array_find (self->outputs, output, NULL))
+    g_ptr_array_add (self->outputs, output);
 }
 
 
@@ -96,6 +106,10 @@ handle_zwlr_foreign_toplevel_handle_output_leave (void                          
                                                   struct zwlr_foreign_toplevel_handle_v1 *handle,
                                                   struct wl_output                       *output)
 {
+  PhoshToplevel *self = data;
+
+  g_return_if_fail (PHOSH_IS_TOPLEVEL (self));
+  g_ptr_array_remove (self->outputs, output);
 }
 
 
@@ -204,6 +218,7 @@ phosh_toplevel_finalize (GObject *object)
 
   g_clear_pointer (&self->app_id, g_free);
   g_clear_pointer (&self->title, g_free);
+  g_clear_pointer (&self->outputs, g_ptr_array_unref);
 
   G_OBJECT_CLASS (phosh_toplevel_parent_class)->finalize (object);
 }
@@ -370,6 +385,7 @@ phosh_toplevel_class_init (PhoshToplevelClass *klass)
 static void
 phosh_toplevel_init (PhoshToplevel *self)
 {
+  self->outputs = g_ptr_array_new ();
 }
 
 
@@ -460,6 +476,18 @@ phosh_toplevel_close (PhoshToplevel *self)
 }
 
 
+struct wl_output *
+phosh_toplevel_get_output (PhoshToplevel *self)
+{
+  g_return_val_if_fail (PHOSH_IS_TOPLEVEL (self), NULL);
+
+  if (self->outputs == NULL || self->outputs->len == 0)
+    return NULL;
+
+  return g_ptr_array_index (self->outputs, 0);
+}
+
+
 void
 phosh_toplevel_fullscreen (PhoshToplevel *self, gboolean fullscreen)
 {
@@ -469,4 +497,29 @@ phosh_toplevel_fullscreen (PhoshToplevel *self, gboolean fullscreen)
     zwlr_foreign_toplevel_handle_v1_set_fullscreen (self->handle, NULL);
   else
     zwlr_foreign_toplevel_handle_v1_unset_fullscreen (self->handle);
+}
+
+
+void
+phosh_toplevel_move_to_output (PhoshToplevel *self, struct wl_output *output)
+{
+  PhoshWayland *wl;
+  struct phosh_private *phosh_private;
+
+  g_return_if_fail (PHOSH_IS_TOPLEVEL (self));
+  g_return_if_fail (output != NULL);
+
+  if (!self->handle)
+    return;
+
+  wl = phosh_wayland_get_default ();
+  phosh_private = phosh_wayland_get_phosh_private (wl);
+  if (!phosh_private ||
+      phosh_wayland_get_phosh_private_version (wl) < PHOSH_PRIVATE_MOVE_TO_OUTPUT_SINCE_VERSION) {
+    g_debug ("Compositor lacks phosh_private.move_to_output (v%u)",
+             phosh_wayland_get_phosh_private_version (wl));
+    return;
+  }
+
+  phosh_private_move_to_output (phosh_private, self->handle, output);
 }

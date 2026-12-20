@@ -59,26 +59,56 @@
                   </packing>
                 </child>
                 <child type="overlay">
-                  <object class="GtkRevealer" id="revealer_unfullscreen">
-                    <property name="transition-type">crossfade</property>
-                    <property name="visible" bind-source="revealer_unfullscreen" bind-property="child-revealed" bind-flags="sync-create"/>
+                  <object class="GtkBox">
+                    <property name="visible">1</property>
                     <property name="halign">start</property>
                     <property name="valign">start</property>
+                    <property name="spacing">4</property>
                     <child>
-                      <object class="GtkButton" id="btn_unfullscreen">
-                        <property name="visible">1</property>
-                        <signal name="clicked" handler="on_unfullscreen_clicked" swapped="true"/>
+                      <object class="GtkRevealer" id="revealer_unfullscreen">
+                        <property name="transition-type">crossfade</property>
+                        <property name="visible" bind-source="revealer_unfullscreen" bind-property="child-revealed" bind-flags="sync-create"/>
                         <child>
-                          <object class="GtkImage">
+                          <object class="GtkButton" id="btn_unfullscreen">
                             <property name="visible">1</property>
-                            <property name="pixel-size">24</property>
-                            <property name="icon-name">view-restore-symbolic</property>
+                            <signal name="clicked" handler="on_unfullscreen_clicked" swapped="true"/>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="visible">1</property>
+                                <property name="pixel-size">24</property>
+                                <property name="icon-name">view-restore-symbolic</property>
+                              </object>
+                            </child>
+                            <style>
+                              <class name="phosh-activity-close-button"/>
+                              <class name="osd"/>
+                            </style>
                           </object>
                         </child>
-                        <style>
-                          <class name="phosh-activity-close-button"/>
-                          <class name="osd"/>
-                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkRevealer" id="revealer_move_output">
+                        <property name="transition-type">crossfade</property>
+                        <property name="visible" bind-source="revealer_move_output" bind-property="child-revealed" bind-flags="sync-create"/>
+                        <child>
+                          <object class="GtkButton" id="btn_move_output">
+                            <property name="visible">1</property>
+                            <property name="tooltip-text" translatable="yes">Move to next display</property>
+                            <signal name="clicked" handler="on_move_output_clicked" swapped="true"/>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="visible">1</property>
+                                <property name="pixel-size">24</property>
+                                <property name="icon-name">video-display-symbolic</property>
+                              </object>
+                            </child>
+                            <style>
+                              <class name="phosh-activity-close-button"/>
+                              <class name="osd"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
                     </child>
                   </object>

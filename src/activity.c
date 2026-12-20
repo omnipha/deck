@@ -32,6 +32,7 @@ enum {
   CLICKED,
   CLOSED,
   FULLSCREENED,
+  MOVE_OUTPUT,
   RESIZED,
   N_SIGNALS
 };
@@ -44,6 +45,7 @@ enum {
   PROP_PARENT_APP_ID,
   PROP_MAXIMIZED,
   PROP_FULLSCREEN,
+  PROP_CAN_MOVE_OUTPUT,
   PROP_WIN_WIDTH,
   PROP_WIN_HEIGHT,
   PROP_HAS_THUMBNAIL,
@@ -57,14 +59,17 @@ typedef struct {
   GtkWidget       *box;
   GtkWidget       *revealer_close;
   GtkWidget       *revealer_unfullscreen;
+  GtkWidget       *revealer_move_output;
   GtkWidget       *btn_close;
   GtkWidget       *btn_unfullscreen;
+  GtkWidget       *btn_move_output;
   GtkWidget       *preview;
   GtkWidget       *button;
   GtkWidget       *spinner;
 
   gboolean         maximized;
   gboolean         fullscreen;
+  gboolean         can_move_output;
   int              win_width;
   int              win_height;
 
@@ -157,6 +162,13 @@ phosh_activity_set_property (GObject      *object,
   case PROP_FULLSCREEN:
     set_fullscreen (self, g_value_get_boolean (value));
     break;
+  case PROP_CAN_MOVE_OUTPUT:
+    priv->can_move_output = g_value_get_boolean (value);
+    if (priv->can_move_output)
+      gtk_widget_set_visible (priv->revealer_move_output, TRUE);
+    gtk_revealer_set_reveal_child (GTK_REVEALER (priv->revealer_move_output),
+                                   priv->can_move_output);
+    break;
   case PROP_WIN_WIDTH:
     set_win_width (self, g_value_get_int (value));
     break;
@@ -195,6 +207,9 @@ phosh_activity_get_property (GObject    *object,
   case PROP_FULLSCREEN:
     g_value_set_boolean (value, priv->fullscreen);
     break;
+  case PROP_CAN_MOVE_OUTPUT:
+    g_value_set_boolean (value, priv->can_move_output);
+    break;
   case PROP_WIN_WIDTH:
     g_value_set_int (value, priv->win_width);
     break;
@@ -232,6 +247,13 @@ on_unfullscreen_clicked (PhoshActivity *self)
 {
   g_signal_emit (self, signals[FULLSCREENED], 0, FALSE);
   g_signal_emit (self, signals[CLICKED], 0);
+}
+
+
+static void
+on_move_output_clicked (PhoshActivity *self)
+{
+  g_signal_emit (self, signals[MOVE_OUTPUT], 0);
 }
 
 
@@ -671,6 +693,15 @@ phosh_activity_class_init (PhoshActivityClass *klass)
                           FALSE,
                           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
   /**
+   * PhoshActivity:can-move-output:
+   *
+   * Whether the activity can be moved to another monitor
+   */
+  props[PROP_CAN_MOVE_OUTPUT] =
+    g_param_spec_boolean ("can-move-output", "", "",
+                          FALSE,
+                          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+  /**
    * PhoshActivity:win-width:
    *
    * The window's width
@@ -728,6 +759,12 @@ phosh_activity_class_init (PhoshActivityClass *klass)
                                         G_TYPE_NONE, 1,
                                         G_TYPE_BOOLEAN);
 
+  signals[MOVE_OUTPUT] = g_signal_new ("move-output",
+                                       G_TYPE_FROM_CLASS (klass),
+                                       G_SIGNAL_RUN_LAST, 0, NULL, NULL,
+                                       NULL,
+                                       G_TYPE_NONE, 0);
+
   signals[RESIZED] = g_signal_new ("resized",
                                    G_TYPE_FROM_CLASS (klass),
                                    G_SIGNAL_RUN_LAST, 0, NULL, NULL,
@@ -742,6 +779,7 @@ phosh_activity_class_init (PhoshActivityClass *klass)
 
   gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, btn_close);
   gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, btn_unfullscreen);
+  gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, btn_move_output);
   gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, button);
   gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, preview);
   gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, swipe_bin);
@@ -749,11 +787,13 @@ phosh_activity_class_init (PhoshActivityClass *klass)
   gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, box);
   gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, revealer_close);
   gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, revealer_unfullscreen);
+  gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, revealer_move_output);
   gtk_widget_class_bind_template_child_private (widget_class, PhoshActivity, spinner);
   gtk_widget_class_bind_template_callback (widget_class, clicked_cb);
   gtk_widget_class_bind_template_callback (widget_class, closed_cb);
   gtk_widget_class_bind_template_callback (widget_class, draw_cb);
   gtk_widget_class_bind_template_callback (widget_class, on_unfullscreen_clicked);
+  gtk_widget_class_bind_template_callback (widget_class, on_move_output_clicked);
   gtk_widget_class_bind_template_callback (widget_class, removed_cb);
   gtk_widget_class_bind_template_callback (widget_class, size_allocate_cb);
 
@@ -837,6 +877,7 @@ phosh_activity_set_thumbnail (PhoshActivity *self, PhoshThumbnail *thumbnail)
   scale = get_scale (self);
   margin = w ? (w - (width * scale)) / 2 : 0;
   gtk_widget_set_margin_start (priv->btn_unfullscreen, margin);
+  gtk_widget_set_margin_start (priv->btn_move_output, priv->fullscreen ? 0 : margin);
   gtk_widget_set_margin_end (priv->btn_close, margin);
 
   gtk_widget_queue_draw (GTK_WIDGET (self));
