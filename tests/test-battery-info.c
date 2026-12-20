@@ -8,6 +8,7 @@
 
 #include "battery-info.h"
 #include "battery-manager.h"
+#include "battery-manager-priv.h"
 #include "quick-setting.h"
 #include "shell-priv.h"
 
@@ -294,6 +295,154 @@ test_battery_info_quick_setting_states (void)
 
 
 static void
+test_battery_manager_upower_pending_charge (void)
+{
+  GTestDBus *bus;
+  g_autoptr (GError) err = NULL;
+  g_autofree char *root = NULL;
+  g_autofree char *charger = NULL;
+  g_autofree char *battery = NULL;
+  g_autoptr (PhoshBatteryManager) mgr = NULL;
+  g_autofree char *icon_name = NULL;
+  uint percent = 0;
+
+  bus = phosh_test_dbus_setup ();
+
+  root = g_dir_make_tmp ("phosh-battery-pending-test-XXXXXX", &err);
+  g_assert_no_error (err);
+  g_assert_nonnull (root);
+
+  charger = make_supply_dir (root, "pm8150b-charger");
+  write_attr (charger, "type", "USB\n");
+  write_attr (charger, "online", "1\n");
+  write_attr (charger, "usb_type", "[SDP] DCP CDP C PD\n");
+  write_attr (charger, "voltage_now", "5000000\n");
+
+  battery = make_supply_dir (root, "bq28z610-0");
+  write_attr (battery, "type", "Battery\n");
+  write_attr (battery, "present", "1\n");
+  write_attr (battery, "scope", "System\n");
+  write_attr (battery, "status", "Not charging\n");
+  write_attr (battery, "capacity", "100\n");
+  write_attr (battery, "voltage_now", "8551000\n");
+  write_attr (battery, "current_now", "0\n");
+
+  mgr = phosh_battery_manager_new ();
+  phosh_battery_manager_set_power_supply_dir (mgr, root);
+
+  /* PENDING_CHARGE at 100% with supply connected -> charged icon, idle charging state */
+  phosh_battery_manager_update_upower_state (mgr, UP_DEVICE_STATE_PENDING_CHARGE, 100.0);
+  g_object_get (mgr, "icon-name", &icon_name, "percent", &percent, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-100-charged-symbolic");
+  g_assert_cmpuint (percent, ==, 100);
+  g_assert_true (phosh_battery_manager_get_supply_connected (mgr));
+  g_assert_false (phosh_battery_manager_get_charging (mgr));
+  g_assert_cmpfloat (phosh_battery_manager_get_charging_power (mgr), <, 0.0);
+  g_clear_pointer (&icon_name, g_free);
+
+  /* PENDING_CHARGE at 100% during a CV top-off pulse preserves sysfs charging telemetry */
+  write_attr (battery, "status", "Charging\n");
+  write_attr (battery, "current_now", "120000\n");
+  phosh_battery_manager_refresh_power_supply (mgr);
+  g_object_get (mgr, "icon-name", &icon_name, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-100-charged-symbolic");
+  g_assert_true (phosh_battery_manager_get_charging (mgr));
+  g_assert_cmpfloat_with_epsilon (phosh_battery_manager_get_charging_power (mgr),
+                                  8.551 * 0.12,
+                                  1e-4);
+  g_clear_pointer (&icon_name, g_free);
+
+  /* PENDING_CHARGE below 100% with supply connected -> charging icon and charging state */
+  write_attr (battery, "status", "Not charging\n");
+  write_attr (battery, "capacity", "65\n");
+  write_attr (battery, "current_now", "0\n");
+  phosh_battery_manager_update_upower_state (mgr, UP_DEVICE_STATE_PENDING_CHARGE, 65.0);
+  g_object_get (mgr, "icon-name", &icon_name, "percent", &percent, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-60-charging-symbolic");
+  g_assert_cmpuint (percent, ==, 65);
+  g_assert_true (phosh_battery_manager_get_charging (mgr));
+  g_clear_pointer (&icon_name, g_free);
+
+  /* PENDING_CHARGE at 99% still shows charging presentation */
+  phosh_battery_manager_update_upower_state (mgr, UP_DEVICE_STATE_PENDING_CHARGE, 99.0);
+  g_object_get (mgr, "icon-name", &icon_name, "percent", &percent, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-90-charging-symbolic");
+  g_assert_cmpuint (percent, ==, 99);
+  g_assert_true (phosh_battery_manager_get_charging (mgr));
+  g_clear_pointer (&icon_name, g_free);
+
+  /* Disconnecting supply while UPower stays PENDING_CHARGE falls back to plain icon */
+  write_attr (charger, "online", "0\n");
+  write_attr (charger, "voltage_now", "0\n");
+  phosh_battery_manager_update_upower_state (mgr, UP_DEVICE_STATE_PENDING_CHARGE, 65.0);
+  g_object_get (mgr, "icon-name", &icon_name, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-60-symbolic");
+  g_assert_false (phosh_battery_manager_get_supply_connected (mgr));
+  g_assert_false (phosh_battery_manager_get_charging (mgr));
+  g_clear_pointer (&icon_name, g_free);
+
+  phosh_battery_manager_update_upower_state (mgr, UP_DEVICE_STATE_PENDING_CHARGE, 100.0);
+  g_object_get (mgr, "icon-name", &icon_name, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-100-symbolic");
+  g_assert_false (phosh_battery_manager_get_charging (mgr));
+  g_clear_pointer (&icon_name, g_free);
+
+  /* Reconnecting supply updates PENDING_CHARGE icon via refresh_power_supply alone */
+  write_attr (charger, "online", "1\n");
+  write_attr (charger, "voltage_now", "5000000\n");
+  phosh_battery_manager_update_upower_state (mgr, UP_DEVICE_STATE_PENDING_CHARGE, 65.0);
+  write_attr (charger, "online", "0\n");
+  phosh_battery_manager_refresh_power_supply (mgr);
+  g_object_get (mgr, "icon-name", &icon_name, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-60-symbolic");
+  g_assert_false (phosh_battery_manager_get_charging (mgr));
+  g_clear_pointer (&icon_name, g_free);
+
+  write_attr (charger, "online", "1\n");
+  phosh_battery_manager_refresh_power_supply (mgr);
+  g_object_get (mgr, "icon-name", &icon_name, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-60-charging-symbolic");
+  g_assert_true (phosh_battery_manager_get_charging (mgr));
+  g_clear_pointer (&icon_name, g_free);
+
+  /* DISCHARGING stays unchanged even with supply online or sysfs Charging */
+  write_attr (battery, "status", "Charging\n");
+  phosh_battery_manager_update_upower_state (mgr, UP_DEVICE_STATE_DISCHARGING, 65.0);
+  g_object_get (mgr, "icon-name", &icon_name, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-60-symbolic");
+  g_assert_false (phosh_battery_manager_get_charging (mgr));
+  g_clear_pointer (&icon_name, g_free);
+
+  write_attr (charger, "online", "0\n");
+  write_attr (battery, "status", "Discharging\n");
+  phosh_battery_manager_update_upower_state (mgr, UP_DEVICE_STATE_DISCHARGING, 65.0);
+  g_object_get (mgr, "icon-name", &icon_name, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-60-symbolic");
+  g_assert_false (phosh_battery_manager_get_charging (mgr));
+  g_clear_pointer (&icon_name, g_free);
+
+  /* Plain FULLY_CHARGED stays unchanged */
+  write_attr (charger, "online", "1\n");
+  write_attr (battery, "status", "Charging\n");
+  phosh_battery_manager_update_upower_state (mgr, UP_DEVICE_STATE_FULLY_CHARGED, 98.0);
+  g_object_get (mgr, "icon-name", &icon_name, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-100-charged-symbolic");
+  g_assert_false (phosh_battery_manager_get_charging (mgr));
+  g_clear_pointer (&icon_name, g_free);
+
+  /* Plain CHARGING stays unchanged */
+  phosh_battery_manager_update_upower_state (mgr, UP_DEVICE_STATE_CHARGING, 65.0);
+  g_object_get (mgr, "icon-name", &icon_name, NULL);
+  g_assert_cmpstr (icon_name, ==, "battery-level-60-charging-symbolic");
+  g_assert_true (phosh_battery_manager_get_charging (mgr));
+
+  g_clear_object (&mgr);
+  remove_tree (root);
+  phosh_test_dbus_teardown (bus);
+}
+
+
+static void
 test_quick_settings_ui_enables_supply_info (void)
 {
   g_autoptr (GBytes) bytes = NULL;
@@ -321,6 +470,8 @@ main (int   argc,
 
   g_test_add_func ("/phosh/battery-manager/sysfs-states",
                    test_battery_manager_sysfs_states);
+  g_test_add_func ("/phosh/battery-manager/upower-pending-charge",
+                   test_battery_manager_upower_pending_charge);
   g_test_add_func ("/phosh/battery-info/quick-setting-states",
                    test_battery_info_quick_setting_states);
   g_test_add_func ("/phosh/battery-info/quick-settings-ui-enables-supply-info",
