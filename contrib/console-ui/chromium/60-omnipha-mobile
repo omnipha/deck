@@ -41,10 +41,27 @@ export OMNIPHA_CHROMIUM_DATA_DIR
 
 _omnipha_has_user_data_dir=0
 _omnipha_has_debug_port=0
+_omnipha_temp_profile=0
+_omnipha_expect_data_dir=0
+_omnipha_lock_dir=""
 for _omnipha_arg in "$@"; do
+    if [ "$_omnipha_expect_data_dir" -eq 1 ]; then
+        _omnipha_lock_dir="$_omnipha_arg"
+        _omnipha_expect_data_dir=0
+        continue
+    fi
     case "$_omnipha_arg" in
-        --temp-profile|--user-data-dir|--user-data-dir=*)
+        --temp-profile)
             _omnipha_has_user_data_dir=1
+            _omnipha_temp_profile=1
+            ;;
+        --user-data-dir)
+            _omnipha_has_user_data_dir=1
+            _omnipha_expect_data_dir=1
+            ;;
+        --user-data-dir=*)
+            _omnipha_has_user_data_dir=1
+            _omnipha_lock_dir="${_omnipha_arg#--user-data-dir=}"
             ;;
         --remote-debugging-port|--remote-debugging-port=*)
             _omnipha_has_debug_port=1
@@ -56,8 +73,14 @@ if [ "$_omnipha_has_debug_port" -eq 0 ]; then
 fi
 if [ "$_omnipha_has_user_data_dir" -eq 0 ]; then
     export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --user-data-dir=$OMNIPHA_CHROMIUM_DATA_DIR"
+    _omnipha_lock_dir="$OMNIPHA_CHROMIUM_DATA_DIR"
 fi
-unset _omnipha_seat_helper _omnipha_has_user_data_dir _omnipha_has_debug_port _omnipha_arg
+if [ "$_omnipha_temp_profile" -eq 0 ] && [ -n "$_omnipha_lock_dir" ] && \
+   command -v omnipha_reclaim_stale_singleton_lock >/dev/null 2>&1; then
+    omnipha_reclaim_stale_singleton_lock "$_omnipha_lock_dir"
+fi
+unset _omnipha_seat_helper _omnipha_has_user_data_dir _omnipha_has_debug_port \
+    _omnipha_temp_profile _omnipha_expect_data_dir _omnipha_lock_dir _omnipha_arg
 
 # Touch-friendly top chrome, touch events, overscroll/pull-to-refresh,
 # smooth scrolling, and directional touch text selection handles.

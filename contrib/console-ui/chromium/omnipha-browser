@@ -30,6 +30,55 @@ _omnipha_exec_chromium() {
     exec "$CHROMIUM_BIN" --user-agent="$UA" "$@"
 }
 
+_script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+_self_exec="$_script_dir/$(basename -- "$0")"
+_seat_helper="${OMNIPHA_BROWSER_SEAT_HELPER:-/usr/local/libexec/omnipha-browser-seat.sh}"
+if [ ! -r "$_seat_helper" ] && [ -r "$_script_dir/omnipha-browser-seat.sh" ]; then
+    _seat_helper="$_script_dir/omnipha-browser-seat.sh"
+fi
+
+# Source seat helper early when available so explicit --user-data-dir launches
+# also reclaim stale SingletonLock files before exec.
+_has_seat_helper=0
+if [ -r "$_seat_helper" ]; then
+    . "$_seat_helper"
+    _has_seat_helper=1
+fi
+
+_reclaim_resolved_lock() {
+    if [ "$_has_seat_helper" -ne 1 ]; then
+        return 0
+    fi
+    _target_dir=""
+    _expect_dir=0
+    _is_temp=0
+    for _a in "$@"; do
+        if [ "$_expect_dir" -eq 1 ]; then
+            _target_dir="$_a"
+            _expect_dir=0
+            continue
+        fi
+        case "$_a" in
+            --temp-profile)
+                _is_temp=1
+                ;;
+            --user-data-dir)
+                _expect_dir=1
+                ;;
+            --user-data-dir=*)
+                _target_dir="${_a#--user-data-dir=}"
+                ;;
+        esac
+    done
+    if [ "$_is_temp" -eq 1 ]; then
+        return 0
+    fi
+    if [ -z "$_target_dir" ]; then
+        _target_dir="${OMNIPHA_CHROMIUM_DATA_DIR:-${XDG_CONFIG_HOME:-${HOME:-}/.config}/chromium-omnipha}"
+    fi
+    omnipha_reclaim_stale_singleton_lock "$_target_dir"
+}
+
 _has_profile_override=0
 _has_flag=0
 for _arg in "$@"; do
@@ -45,18 +94,11 @@ for _arg in "$@"; do
 done
 
 if [ "$_has_profile_override" -eq 1 ]; then
+    _reclaim_resolved_lock "$@"
     _omnipha_exec_chromium "$@"
 fi
 
-_script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-_self_exec="$_script_dir/$(basename -- "$0")"
-_seat_helper="${OMNIPHA_BROWSER_SEAT_HELPER:-/usr/local/libexec/omnipha-browser-seat.sh}"
-if [ ! -r "$_seat_helper" ] && [ -r "$_script_dir/omnipha-browser-seat.sh" ]; then
-    _seat_helper="$_script_dir/omnipha-browser-seat.sh"
-fi
-
-if [ -r "$_seat_helper" ]; then
-    . "$_seat_helper"
+if [ "$_has_seat_helper" -eq 1 ]; then
     omnipha_detect_seat
     _self_uid=$(id -u)
     _cdp_port="${OMNIPHA_CHROMIUM_CDP_PORT:-9222}"
@@ -131,4 +173,5 @@ if [ -r "$_seat_helper" ]; then
     omnipha_cleanup_seat_vars
 fi
 
+_reclaim_resolved_lock "$@"
 _omnipha_exec_chromium "$@"
