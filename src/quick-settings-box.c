@@ -753,7 +753,7 @@ phosh_quick_settings_box_class_init (PhoshQuickSettingsBoxClass *klass)
 static void
 phosh_quick_settings_box_init (PhoshQuickSettingsBox *self)
 {
-  self->max_columns = 3;
+  self->max_columns = 2;
   self->can_show_status = TRUE;
   self->children = g_ptr_array_new ();
 

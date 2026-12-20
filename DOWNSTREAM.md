@@ -60,3 +60,8 @@ The name Phosh belongs to the upstream project. This project is not affiliated w
 ## Following upstream
 
 Upstream is not merged automatically. Look at upstream releases and security fixes, and port what is needed by hand. Note the upstream version or commit in the commit message.
+
+## Quick-settings column count
+
+- `PhoshQuickSettingsBox` defaults to **2 columns** on the phone (upstream phosh: 3), so labels
+  such as "Mobile Data On" fit the tiles at the KingKong 11 width.
