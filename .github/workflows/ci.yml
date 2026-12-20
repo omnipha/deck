@@ -14,9 +14,12 @@ concurrency:
   cancel-in-progress: true
 
 # Suites intentionally not run in CI (require a live Wayland compositor / keel session or generated locales):
-#   - phoc (`tests/meson.build` tests_phoc, enabled only when -Dphoc_tests=enabled with keel/phoc)
-#   - integration (`tests/meson.build` test-shell + tests_manager, gated on run_phoc_tests)
-#   - screenshots (`tests/meson.build` test-take-screenshots + screenshot_langs, gated on run_phoc_tests)
+#   - phoc (`tests/meson.build` tests_phoc, enabled only when -Dphoc_tests=enabled with keel)
+#   - integration (`tests/meson.build` test-shell + tests_manager, gated on run_phoc_tests; verified on-device on mb007)
+#   - screenshots (`tests/meson.build` test-take-screenshots + screenshot_langs, gated on run_phoc_tests; verified on-device on mb007)
+# Reason `keel` is not installed in this Debian trixie CI container: `omnipha/keel` requires
+# wayland >= 1.24.0 / wlroots 0.20.2 (Debian forky), whereas deck builds and tests against
+# Debian trixie (wayland 1.23.1).
 
 jobs:
   lint:
@@ -93,7 +96,7 @@ jobs:
         run: |
           cat <<'EOF'
           SKIPPED_BUILD_DEPENDS:
-            - keel (>= 0.44~) <!nocheck>: Omnipha-custom Wayland compositor not in Debian trixie apt; excluded cleanly by -Dphoc_tests=disabled.
+            - keel (>= 0.44~) <!nocheck>: Omnipha-custom Wayland compositor not in Debian trixie apt (requires wayland >= 1.24.0 / wlroots 0.20.2); excluded cleanly by -Dphoc_tests=disabled, while phoc/integration/screenshots suites run locally on mb007.
           EOF
 
       - name: Install Build-Depends from debian/control

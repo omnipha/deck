@@ -27,7 +27,7 @@ test_phosh_quick_settings_box_new (void)
   g_assert_cmpuint (g_list_length (children), ==, 0);
 
   max_columns = phosh_quick_settings_box_get_max_columns (box);
-  g_assert_cmpuint (max_columns, ==, 3);
+  g_assert_cmpuint (max_columns, ==, 2);
 
   spacing = phosh_quick_settings_box_get_spacing (box);
   g_assert_cmpuint (spacing, ==, 0);
