@@ -364,8 +364,9 @@ screenshot_lockscreen_plugin_prefs (PhoshScreenShotContext     *ctx,
   g_assert_no_errno (kill (pid, SIGTERM));
   g_spawn_close_pid (pid);
 
-  /* wait for app to quit and overview to be visible again */
-  phosh_test_wait_for_shell_state_wait (waiter, PHOSH_STATE_OVERVIEW, TRUE, WAIT_TIMEOUT);
+  /* wait for app to quit; idle home stays folded with 0 toplevels */
+  g_assert_true (wait_for_num_toplevels (ctx->loop, 0, WAIT_TIMEOUT, NULL, NULL));
+  phosh_test_wait_for_shell_state_wait (waiter, PHOSH_STATE_OVERVIEW, FALSE, WAIT_TIMEOUT);
 
   return num;
 }
@@ -389,8 +390,9 @@ screenshot_quick_setting_plugin_prefs (PhoshScreenShotContext     *ctx,
   g_assert_no_errno (kill (pid, SIGTERM));
   g_spawn_close_pid (pid);
 
-  /* wait for app to quit and overview to be visible again */
-  phosh_test_wait_for_shell_state_wait (waiter, PHOSH_STATE_OVERVIEW, TRUE, WAIT_TIMEOUT);
+  /* wait for app to quit; idle home stays folded with 0 toplevels */
+  g_assert_true (wait_for_num_toplevels (ctx->loop, 0, WAIT_TIMEOUT, NULL, NULL));
+  phosh_test_wait_for_shell_state_wait (waiter, PHOSH_STATE_OVERVIEW, FALSE, WAIT_TIMEOUT);
 
   return num;
 }
@@ -698,15 +700,14 @@ test_take_screenshots (PhoshTestFullShellFixture *fixture, gconstpointer unused)
                     G_CALLBACK (on_num_toplevels_changed),
                     &num_toplevels);
 
-  /* Give overview animation time to finish */
+  /* Idle home starts folded; unfold overview explicitly before screenshotting */
   phosh_test_wait_for_shell_state_wait (waiter, PHOSH_STATE_SETTINGS, FALSE, WAIT_TIMEOUT);
+  phosh_test_wait_for_shell_state_wait (waiter, PHOSH_STATE_OVERVIEW, FALSE, WAIT_TIMEOUT);
+  ctx.keyboard = phosh_test_keyboard_new (phosh_wayland_get_default ());
   wait_a_bit (ctx.loop, 500);
+  toggle_overview (&ctx);
   take_screenshot (what, i++, "overview-empty");
 
-  ctx.keyboard = phosh_test_keyboard_new (phosh_wayland_get_default ());
-
-  /* Give overview animation some time to finish */
-  wait_a_bit (ctx.loop, 500);
   /* Typing will focus search */
   phosh_test_keyboard_press_keys (ctx.keyboard, ctx.timer, KEY_M, KEY_E, KEY_D, NULL);
   /* Give search time to finish */

@@ -825,8 +825,28 @@ test_shell_p3s_display_panel_profile (PhoshTestCompositorFixture *fixture, gcons
 }
 
 
+static gboolean
+wait_for_shell_state (PhoshShell          *shell,
+                      PhoshShellStateFlags state,
+                      gboolean             enabled,
+                      guint                timeout_ms)
+{
+  gint64 deadline = g_get_monotonic_time () + (gint64)timeout_ms * 1000;
+
+  while (g_get_monotonic_time () < deadline) {
+    gboolean has_state = (phosh_shell_get_state (shell) & state) != 0;
+
+    if (has_state == enabled)
+      return TRUE;
+    drain_main_loop_ms (20);
+  }
+  return ((phosh_shell_get_state (shell) & state) != 0) == enabled;
+}
+
+
 static void
-test_shell_overview_unfolds_after_output_toggle (PhoshTestCompositorFixture *fixture, gconstpointer unused)
+test_shell_idle_home_folded_after_output_toggle (PhoshTestCompositorFixture *fixture,
+                                                 gconstpointer               unused)
 {
   PhoshShell *shell;
   PhoshMonitorManager *mm;
@@ -873,7 +893,11 @@ test_shell_overview_unfolds_after_output_toggle (PhoshTestCompositorFixture *fix
 
   phosh_shell_set_locked (shell, FALSE);
   drain_main_loop_ms (150);
-  g_assert_true ((phosh_shell_get_state (shell) & PHOSH_STATE_OVERVIEW) != 0);
+  g_assert_true ((phosh_shell_get_state (shell) & PHOSH_STATE_OVERVIEW) == 0);
+
+  g_action_group_activate_action (G_ACTION_GROUP (phosh_shell_get_keyboard_events (shell)),
+                                  "Super_L", NULL);
+  g_assert_true (wait_for_shell_state (shell, PHOSH_STATE_OVERVIEW, TRUE, 3000));
 
   apply_all_heads_enabled (&ctl, FALSE);
   g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, 0);
@@ -882,7 +906,11 @@ test_shell_overview_unfolds_after_output_toggle (PhoshTestCompositorFixture *fix
   apply_all_heads_enabled (&ctl, TRUE);
   drain_main_loop_ms (200);
   g_assert_cmpuint (phosh_monitor_manager_get_num_monitors (mm), ==, 1);
-  g_assert_true ((phosh_shell_get_state (shell) & PHOSH_STATE_OVERVIEW) != 0);
+  g_assert_true ((phosh_shell_get_state (shell) & PHOSH_STATE_OVERVIEW) == 0);
+
+  g_action_group_activate_action (G_ACTION_GROUP (phosh_shell_get_keyboard_events (shell)),
+                                  "Super_L", NULL);
+  g_assert_true (wait_for_shell_state (shell, PHOSH_STATE_OVERVIEW, TRUE, 3000));
 
   g_log_set_always_fatal (flags);
 
@@ -971,8 +999,8 @@ main (int argc, char *argv[])
               compositor_setup, test_shell_external_display_panel, compositor_teardown);
   g_test_add ("/phosh/shell/p3s-display-panel-profile", PhoshTestCompositorFixture, NULL,
               compositor_setup, test_shell_p3s_display_panel_profile, compositor_teardown);
-  g_test_add ("/phosh/shell/overview-unfolds-after-output-toggle", PhoshTestCompositorFixture, NULL,
-              compositor_setup, test_shell_overview_unfolds_after_output_toggle, compositor_teardown);
+  g_test_add ("/phosh/shell/idle-home-folded-after-output-toggle", PhoshTestCompositorFixture, NULL,
+              compositor_setup, test_shell_idle_home_folded_after_output_toggle, compositor_teardown);
   g_test_add ("/phosh/shell/toplevel-thumbnail-gone", PhoshTestCompositorFixture, NULL,
               compositor_setup, test_shell_toplevel_thumbnail_gone, compositor_teardown);
 

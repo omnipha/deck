@@ -315,6 +315,7 @@ if run_phoc_tests
     env: test_env_phoc,
     depends: [compiled_schemas],
     suite: ['integration'],
+    timeout: 90,
     is_parallel: true,
   )
   wayland_server_dep = dependency('wayland-server', required: false)
@@ -352,6 +353,7 @@ if run_phoc_tests
       env: test_env_phoc,
       suite: ['integration'],
       depends: [compiled_schemas],
+      timeout: 60,
       is_parallel: parallel,
     )
   endforeach

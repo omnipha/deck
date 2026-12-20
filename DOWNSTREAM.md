@@ -65,4 +65,16 @@ Upstream is not merged automatically. Look at upstream releases and security fix
 ## Quick-settings column count
 
 - `PhoshQuickSettingsBox` defaults to **2 columns** on the phone (upstream phosh: 3), so labels
-  such as "Mobile Data On" fit the tiles at the KingKong 11 width.
+  such as "Mobile Data On" fit the tiles at the KingKong 11 width (`tests/test-quick-settings-box.c`
+  asserts `2` columns by default).
+
+## Folded idle home & local compositor tests
+
+- `tests/test-shell.c` (`/phosh/shell/idle-home-folded-after-output-toggle`) and
+  `tests/test-take-screenshots.c` match `8a6f0cf`'s folded idle home behavior (`PHOSH_STATE_OVERVIEW`
+  stays off when `0` toplevels are open, while `Super_L` / `Super+A` explicitly unfolds overview).
+- `tests/meson.build` sets `timeout: 90` on `shell` and `timeout: 60` on `tests_manager` so full
+  parallel `unit` + `integration` + `screenshots` runs complete without timing out on ARM hardware.
+- GitHub Actions CI runs with `-Dphoc_tests=disabled` because `omnipha/keel` requires `wayland >= 1.24.0`
+  / `wlroots 0.20.2` (Debian forky, unavailable in Debian trixie apt); `phoc`, `integration`, and
+  `screenshots` suites are gated on `-Dphoc_tests=enabled` and verified on-device (`mb007`).
