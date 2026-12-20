@@ -224,8 +224,8 @@
                         <child>
                           <object class="PhoshRevealer">
                             <property name="visible">1</property>
-                            <property name="show-child" bind-source="wwaninfo" bind-property="present" bind-flags="sync-create"/>
                             <property name="child">wwaninfo</property>
+                            <property name="show-child">1</property>
                           </object>
                         </child>
                         <child>
@@ -399,6 +399,7 @@
     </child>
   </template>
   <object class="PhoshWWanInfo" id="wwaninfo">
+    <property name="visible">1</property>
     <property name="margin-end">8</property>
     <property name="pixel-size">16</property>
     <property name="show-detail">1</property>

@@ -225,6 +225,27 @@ test(
   suite: ['unit'],
 )
 
+wwan_info_test = executable(
+  'test-wwan-info',
+  [
+    'test-wwan-info.c',
+    '../src/wwan-info.c',
+    '../src/wwan/phosh-wwan-iface.c',
+    '../src/wwan/wwan-manager.c',
+  ],
+  c_args: test_cflags,
+  pie: true,
+  link_args: test_link_args,
+  dependencies: [phosh_deps, testlib_dep, test_stubs_dep],
+)
+test(
+  'wwan-info',
+  wwan_info_test,
+  env: test_env_unit,
+  depends: [compiled_schemas],
+  suite: ['unit'],
+)
+
 foreach test : tests_searchd
   t = executable(
     'test-@0@'.format(test),

@@ -19,6 +19,7 @@
 #include "quick-settings-box.h"
 #include "shell-priv.h"
 #include "wifi-status-page.h"
+#include "wwan/wwan-manager.h"
 
 #define CUSTOM_QUICK_SETTINGS_SCHEMA "mobi.phosh.shell.plugins"
 #define CUSTOM_QUICK_SETTINGS_KEY "quick-settings"
@@ -58,7 +59,21 @@ on_wwan_clicked (PhoshQuickSettings *self, PhoshQuickSetting *child)
   wwan = phosh_shell_get_wwan (shell);
   g_return_if_fail (PHOSH_IS_WWAN (wwan));
 
-  enabled = phosh_wwan_is_enabled (wwan);
+  if (!phosh_wwan_is_present (wwan)) {
+    g_message ("WWAN quick-setting clicked (%s): no modem present, ignoring",
+               G_OBJECT_TYPE_NAME (child));
+    return;
+  }
+
+  if (phosh_wwan_has_sim (wwan))
+    enabled = phosh_wwan_is_enabled (wwan);
+  else
+    enabled = phosh_wwan_manager_get_enabled (PHOSH_WWAN_MANAGER (wwan));
+
+  g_message ("WWAN quick-setting clicked (%s): toggling WwanEnabled %s -> %s",
+             G_OBJECT_TYPE_NAME (child),
+             enabled ? "true" : "false",
+             !enabled ? "true" : "false");
   phosh_wwan_set_enabled (wwan, !enabled);
 }
 

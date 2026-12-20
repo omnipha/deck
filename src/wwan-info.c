@@ -136,17 +136,52 @@ signal_quality_icon_name (guint quality, gboolean data_enabled)
 
 
 static void
-update_icon_data(PhoshWWanInfo *self, GParamSpec *psepc, PhoshWWan *wwan)
+update_info (PhoshWWanInfo *self, gboolean present, gboolean has_sim, gboolean unlocked)
+{
+  const char *info;
+
+  g_return_if_fail (PHOSH_IS_WWAN_INFO (self));
+
+  if (!present) {
+    /* Translators: No cellular modem hardware is present */
+    info = _("No modem");
+  } else if (!has_sim) {
+    /* Translators: Cellular modem has no SIM card inserted */
+    info = _("No SIM");
+  } else if (!unlocked) {
+    /* Translators: Cellular SIM card is locked and requires a PIN */
+    info = _("SIM locked");
+  } else {
+    info = phosh_wwan_get_operator (self->wwan);
+    if (!info || !g_strcmp0 (info, "")) {
+      /* Translators: Refers to the cellular wireless network */
+      info = _("Cellular");
+    }
+  }
+
+  phosh_status_icon_set_info (PHOSH_STATUS_ICON (self), info);
+}
+
+
+static void
+update_icon_data (PhoshWWanInfo *self, GParamSpec *pspec, PhoshWWan *wwan)
 {
   GtkWidget *access_tec_widget;
   guint quality;
   const char *icon_name = NULL;
+  const char *detail_text = NULL;
+  const char *tooltip = NULL;
   const char *access_tec;
-  gboolean present, enabled, data_enabled;
+  gboolean present, has_sim, unlocked, enabled, data_enabled;
 
   g_return_if_fail (PHOSH_IS_WWAN_INFO (self));
   present = phosh_wwan_is_present (self->wwan);
-  g_debug ("Updating wwan present: %d", present);
+  has_sim = present && phosh_wwan_has_sim (self->wwan);
+  unlocked = has_sim && phosh_wwan_is_unlocked (self->wwan);
+  enabled = present && phosh_wwan_is_enabled (self->wwan);
+
+  g_debug ("Updating wwan present: %d, sim: %d, unlocked: %d, enabled: %d",
+           present, has_sim, unlocked, enabled);
   if (present != self->present) {
     self->present = present;
     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PRESENT]);
@@ -154,15 +189,21 @@ update_icon_data(PhoshWWanInfo *self, GParamSpec *psepc, PhoshWWan *wwan)
 
   access_tec_widget = phosh_status_icon_get_extra_widget (PHOSH_STATUS_ICON (self));
 
-  enabled = phosh_wwan_is_enabled (self->wwan);
   if (!present) {
     icon_name = "network-cellular-disabled-symbolic";
-  } else if (!phosh_wwan_has_sim (self->wwan)) {
+    detail_text = _("No modem");
+    tooltip = _("No modem");
+  } else if (!has_sim) {
     icon_name = "auth-sim-missing-symbolic";
-  } else if (!phosh_wwan_is_unlocked (self->wwan)) {
-      icon_name = "auth-sim-locked-symbolic";
+    detail_text = _("No SIM");
+    tooltip = _("No SIM");
+  } else if (!unlocked) {
+    icon_name = "auth-sim-locked-symbolic";
+    detail_text = _("SIM locked");
+    tooltip = _("SIM locked");
   } else if (!enabled) {
     icon_name = "network-cellular-disabled-symbolic";
+    tooltip = _("Cellular off");
   }
 
   if (self->enabled != enabled) {
@@ -170,9 +211,17 @@ update_icon_data(PhoshWWanInfo *self, GParamSpec *psepc, PhoshWWan *wwan)
     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_ENABLED]);
   }
 
+  update_info (self, present, has_sim, unlocked);
+
   if (icon_name) {
     phosh_status_icon_set_icon_name (PHOSH_STATUS_ICON (self), icon_name);
-    gtk_widget_set_visible (access_tec_widget, FALSE);
+    gtk_widget_set_tooltip_text (GTK_WIDGET (self), tooltip);
+    if (self->show_detail && detail_text) {
+      gtk_label_set_text (GTK_LABEL (access_tec_widget), detail_text);
+      gtk_widget_set_visible (access_tec_widget, TRUE);
+    } else {
+      gtk_widget_set_visible (access_tec_widget, FALSE);
+    }
     return;
   }
 
@@ -181,6 +230,8 @@ update_icon_data(PhoshWWanInfo *self, GParamSpec *psepc, PhoshWWan *wwan)
   data_enabled = phosh_wwan_manager_get_data_enabled (PHOSH_WWAN_MANAGER (self->wwan));
   icon_name = signal_quality_icon_name (quality, data_enabled);
   phosh_status_icon_set_icon_name (PHOSH_STATUS_ICON (self), icon_name);
+  gtk_widget_set_tooltip_text (GTK_WIDGET (self),
+                               phosh_status_icon_get_info (PHOSH_STATUS_ICON (self)));
 
   if (!self->show_detail) {
     gtk_widget_set_visible (access_tec_widget, FALSE);
@@ -198,19 +249,22 @@ update_icon_data(PhoshWWanInfo *self, GParamSpec *psepc, PhoshWWan *wwan)
   gtk_widget_set_visible (access_tec_widget, TRUE);
 }
 
+
 static void
-update_info (PhoshWWanInfo *self)
+on_operator_changed (PhoshWWanInfo *self)
 {
-  const char *info;
+  gboolean present, has_sim, unlocked;
+
   g_return_if_fail (PHOSH_IS_WWAN_INFO (self));
+  present = phosh_wwan_is_present (self->wwan);
+  has_sim = present && phosh_wwan_has_sim (self->wwan);
+  unlocked = has_sim && phosh_wwan_is_unlocked (self->wwan);
 
-  info = phosh_wwan_get_operator (self->wwan);
-  if (!info || !g_strcmp0(info, "")) {
-    /* Translators: Refers to the cellular wireless network */
-    info = _("Cellular");
+  update_info (self, present, has_sim, unlocked);
+  if (unlocked && phosh_wwan_is_enabled (self->wwan)) {
+    gtk_widget_set_tooltip_text (GTK_WIDGET (self),
+                                 phosh_status_icon_get_info (PHOSH_STATUS_ICON (self)));
   }
-
-  phosh_status_icon_set_info (PHOSH_STATUS_ICON (self), info);
 }
 
 
@@ -220,7 +274,6 @@ phosh_wwan_info_idle_init (PhoshStatusIcon *icon)
   PhoshWWanInfo *self = PHOSH_WWAN_INFO (icon);
 
   update_icon_data (self, NULL, NULL);
-  update_info (self);
 }
 
 
@@ -242,7 +295,7 @@ phosh_wwan_info_constructed (GObject *object)
 
   self->wwan = g_object_ref (phosh_shell_get_wwan (phosh_shell_get_default ()));
 
-  for (int i = 0; i < g_strv_length(signals); i++) {
+  for (int i = 0; i < g_strv_length (signals); i++) {
     g_signal_connect_swapped (self->wwan, signals[i],
                               G_CALLBACK (update_icon_data),
                               self);
@@ -250,7 +303,7 @@ phosh_wwan_info_constructed (GObject *object)
 
   g_signal_connect_swapped (self->wwan,
                             "notify::operator",
-                            G_CALLBACK (update_info),
+                            G_CALLBACK (on_operator_changed),
                             self);
 }
 
@@ -347,7 +400,10 @@ phosh_wwan_info_set_show_detail (PhoshWWanInfo *self, gboolean show)
   self->show_detail = !!show;
 
   access_tec = phosh_status_icon_get_extra_widget (PHOSH_STATUS_ICON (self));
-  gtk_widget_set_visible (access_tec, show);
+  if (self->wwan)
+    update_icon_data (self, NULL, NULL);
+  else
+    gtk_widget_set_visible (access_tec, show);
 
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SHOW_DETAIL]);
 }
