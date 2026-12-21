@@ -90,6 +90,7 @@ Upstream is not merged automatically. Look at upstream releases and security fix
 |---|---|---|---|---|---|---|
 | `/usr/libexec/deck` | `10815864` | `2026-12-20 15:03:39` | `root:root 0755` | `e32420dcb7d12c32d74b5fc7e6007512d9a00579a6c808d2cdb7e7b0b8a8b174` | `0` | `0` |
 | `_build/src/deck` | `10990704` | `2026-12-21 04:44:06` | `user:user 0700` | `bc98eeddeb3c9663ff02e99411ab30ca1d58c8f2ecd0bf53c796e9191f55725c` | `3` | `1` |
+| `/var/tmp/deck-build-usr/src/deck` | `10997800` | `2026-12-21 06:13:05` | `user:user 0700` | `9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24` | `3` | `1` |
 
 - `installed_has_fix=false`
 - Running process: PID `489` `/usr/libexec/deck --unlocked` (parent PID `458` `/usr/bin/keel`, unit `omnipha-ui.service`)
@@ -139,6 +140,31 @@ mv -f /usr/libexec/deck.pre-11b01e56 /usr/libexec/deck
 systemctl restart omnipha-ui.service
 ps -ef | grep '[d]eck --unlocked'
 ```
+
+#### Verified step 1 build output (2026-12-21)
+
+- Executed verbatim on host `aarch64` (`meson 1.7.0`, `gcc 14.2.0`, `ld.bfd 2.44`):
+  - `meson setup` exit code: `0`
+  - `meson compile -C /var/tmp/deck-build-usr src/deck` exit code: `0` (`[394/394] Linking target src/deck`, `43s`)
+- Produced artifact `/var/tmp/deck-build-usr/src/deck`:
+  - ELF: `ELF64`, little-endian, `DYN` (PIE), `AArch64`
+  - Size: `10997800` bytes
+  - mtime: `2026-12-21 06:13:05.111496142 +0000`
+  - Owner/mode: `user:user 0700`
+  - sha256: `9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24`
+- Fix verification strings and symbols:
+  - `strings /var/tmp/deck-build-usr/src/deck | grep -c supply_connected` = `3` (`phosh_battery_manager_get_supply_connected`)
+  - `strings /var/tmp/deck-build-usr/src/deck | grep -c apply_upower_state` = `1` (`apply_upower_state`)
+  - `nm` symbols: `00000000000bbaa0 T phosh_battery_manager_get_supply_connected`, `00000000000bb684 T phosh_battery_manager_update_upower_state`
+- Compiled-in paths (`/usr`-prefixed, zero `/usr/local` occurrences):
+  - `/var/tmp/deck-build-usr/phosh-config.h`: `PHOSH_PLUGINS_DIR="/usr/lib/aarch64-linux-gnu/deck/plugins"`, `PHOSH_DATA_DIR="/usr/share"`, `LOCALEDIR="/usr/share/locale"` (`PHOSH_DATA_DIR` is not directly referenced in `src/*.c`)
+  - Binary strings matching `^/usr(/(local)?)?/(lib|libexec|share)`: `/usr/lib/aarch64-linux-gnu/deck/plugins`, `/usr/lib/aarch64-linux-gnu/glib-2.0/include`, `/usr/lib/gcc/aarch64-linux-gnu/14/include`, `/usr/share/locale`
+  - `strings /var/tmp/deck-build-usr/src/deck | grep '/usr/local'`: none
+- `DT_NEEDED` comparison vs `/usr/libexec/deck`: identical 39-entry set, no `RPATH`/`RUNPATH`:
+  - `ld-linux-aarch64.so.1`, `libappstream.so.5`, `libatk-1.0.so.0`, `libc.so.6`, `libcairo.so.2`, `libcallaudio-0.1.so.0`, `libdconf.so.1`, `libfeedback-0.0.so.0`, `libfribidi.so.0`, `libgcr-base-3.so.1`, `libgcr-ui-3.so.1`, `libgdk-3.so.0`, `libgdk_pixbuf-2.0.so.0`, `libgio-2.0.so.0`, `libglib-2.0.so.0`, `libgmobile.so.0`, `libgmodule-2.0.so.0`, `libgnome-bluetooth-3.0.so.13`, `libgnome-desktop-3.so.20`, `libgobject-2.0.so.0`, `libgtk-3.so.0`, `libgudev-1.0.so.0`, `libhandy-1.so.0`, `libjson-glib-1.0.so.0`, `libm.so.6`, `libmm-glib.so.0`, `libnm.so.0`, `libpam.so.0`, `libpango-1.0.so.0`, `libpipewire-0.3.so.0`, `libpolkit-agent-1.so.0`, `libpolkit-gobject-1.so.0`, `libpulse-mainloop-glib.so.0`, `libpulse.so.0`, `libsecret-1.so.0`, `libsoup-3.0.so.0`, `libsystemd.so.0`, `libupower-glib.so.3`, `libwayland-client.so.0`
+- `--unlocked` support verified (binary not executed against live session):
+  - `main` (`0x34b00`) registers `GOptionEntry` `{"unlocked", 'U', 0, G_OPTION_ARG_NONE, &unlocked, "Don't start with screen locked", NULL}` (`.rodata` `0x147f80`, tail-merged suffix of `"notify::unlocked"` at `0x147f78`; short flag `0x55` `'U'`; help string at `0x1454d0`)
+- `/usr/libexec/deck` was not modified and remains pre-fix (`e32420dcb7d12c32d74b5fc7e6007512d9a00579a6c808d2cdb7e7b0b8a8b174`, `supply_connected=0`, `apply_upower_state=0`) until a root operator runs step 2.
 
 ### 4. Test result
 
