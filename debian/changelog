@@ -1,3 +1,16 @@
+deck (0.59.0-1omnipha18) trixie; urgency=medium
+
+  * Treat UP_DEVICE_STATE_PENDING_CHARGE as charged at 100% and charging
+    below 100% whenever an external power supply is connected in
+    PhoshBatteryManager (both icon presentation and effective charging
+    state), updating UPower-derived state when power_supply changes while
+    keeping DISCHARGING and plain FULLY_CHARGED unchanged
+    (omnipha/linux-qualcomm-sm8250#25).
+  * Add /phosh/battery-manager/upower-pending-charge unit test in
+    tests/test-battery-info.c (via src/battery-manager-priv.h).
+
+ -- Omnipha Contributors <dev@omnipha.invalid>  Sun, 20 Dec 2026 23:06:00 +0000
+
 deck (0.59.0-1omnipha17) trixie; urgency=medium
 
   * Bump phosh_private to version 9 (gracefully skipping on older

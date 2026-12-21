@@ -10,6 +10,7 @@
 
 #include "phosh-config.h"
 #include "battery-manager.h"
+#include "battery-manager-priv.h"
 #include "util.h"
 
 #include "upower.h"
@@ -58,6 +59,9 @@ struct _PhoshBatteryManager {
   uint          percent;
 
   gboolean      upower_unavailable;
+  gboolean      upower_state_known;
+  UpDeviceState upower_state;
+  double        upower_percentage;
   gboolean      upower_charging;
   gboolean      upower_discharging_or_full;
 
@@ -142,6 +146,14 @@ get_effective_power_supply_dir (PhoshBatteryManager *self)
 }
 
 
+static int
+get_smallest_ten (double percentage)
+{
+  percentage = CLAMP (percentage, 0.0, 100.0);
+  return floor (percentage / 10.0) * 10;
+}
+
+
 static void
 update_battery_presentation (PhoshBatteryManager *self,
                              double               percentage,
@@ -153,7 +165,7 @@ update_battery_presentation (PhoshBatteryManager *self,
   g_autofree char *icon_name = NULL;
 
   percentage = CLAMP (percentage, 0.0, 100.0);
-  smallest_ten = floor (percentage / 10.0) * 10;
+  smallest_ten = get_smallest_ten (percentage);
   is_charged = is_charged || (is_charging && smallest_ten == 100);
 
   if (is_charged) {
@@ -191,6 +203,32 @@ on_charging_refresh_timeout (gpointer data)
 
 
 static void
+apply_upower_state (PhoshBatteryManager *self,
+                    UpDeviceState        state,
+                    double               percentage)
+{
+  gboolean is_charging;
+  gboolean is_charged;
+
+  is_charging = state == UP_DEVICE_STATE_CHARGING;
+  is_charged = state == UP_DEVICE_STATE_FULLY_CHARGED;
+
+  if (self->supply_connected && state == UP_DEVICE_STATE_PENDING_CHARGE) {
+    if (get_smallest_ten (percentage) == 100)
+      is_charged = TRUE;
+    else
+      is_charging = TRUE;
+  }
+
+  self->upower_charging = is_charging;
+  self->upower_discharging_or_full =
+    (state == UP_DEVICE_STATE_DISCHARGING || state == UP_DEVICE_STATE_FULLY_CHARGED);
+
+  update_battery_presentation (self, percentage, is_charging, is_charged);
+}
+
+
+static void
 sync_charging_state (PhoshBatteryManager *self)
 {
   gboolean charging;
@@ -198,7 +236,7 @@ sync_charging_state (PhoshBatteryManager *self)
 
   if (!self->supply_connected) {
     charging = FALSE;
-  } else if (self->device != NULL) {
+  } else if (self->device != NULL || self->upower_state_known) {
     charging = self->upower_charging ||
                (self->sysfs_charging && !self->upower_discharging_or_full);
   } else {
@@ -334,8 +372,10 @@ phosh_battery_manager_refresh_power_supply (PhoshBatteryManager *self)
     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_SUPPLY_VOLTAGE]);
   }
 
-  if (self->device == NULL &&
-      (self->upower_unavailable || self->power_supply_dir != NULL)) {
+  if (self->upower_state_known) {
+    apply_upower_state (self, self->upower_state, self->upower_percentage);
+  } else if (self->device == NULL &&
+             (self->upower_unavailable || self->power_supply_dir != NULL)) {
     if (self->present != batt_found) {
       self->present = batt_found;
       g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PRESENT]);
@@ -362,6 +402,20 @@ on_udev_uevent (PhoshBatteryManager *self,
 }
 
 
+void
+phosh_battery_manager_update_upower_state (PhoshBatteryManager *self,
+                                           UpDeviceState        state,
+                                           double               percentage)
+{
+  g_return_if_fail (PHOSH_IS_BATTERY_MANAGER (self));
+
+  self->upower_state_known = TRUE;
+  self->upower_state = state;
+  self->upower_percentage = percentage;
+  phosh_battery_manager_refresh_power_supply (self);
+}
+
+
 static void
 on_property_changed (PhoshBatteryManager *self,
                      GParamSpec          *pspec,
@@ -369,20 +423,9 @@ on_property_changed (PhoshBatteryManager *self,
 {
   UpDeviceState state;
   double percentage;
-  gboolean is_charging;
-  gboolean is_charged;
 
   g_object_get (device, "state", &state, "percentage", &percentage, NULL);
-
-  is_charging = state == UP_DEVICE_STATE_CHARGING;
-  is_charged = state == UP_DEVICE_STATE_FULLY_CHARGED;
-
-  self->upower_charging = is_charging;
-  self->upower_discharging_or_full =
-    (state == UP_DEVICE_STATE_DISCHARGING || state == UP_DEVICE_STATE_FULLY_CHARGED);
-
-  update_battery_presentation (self, percentage, is_charging, is_charged);
-  phosh_battery_manager_refresh_power_supply (self);
+  phosh_battery_manager_update_upower_state (self, state, percentage);
 }
 
 
