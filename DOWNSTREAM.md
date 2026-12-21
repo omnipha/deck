@@ -122,24 +122,73 @@ cd /home/user/github_repos/deck
 meson setup /var/tmp/deck-build-usr --prefix=/usr --libdir=lib/aarch64-linux-gnu --libexecdir=libexec -Dcompositor=/usr/bin/keel -Dgtk_doc=false -Dman=false -Dsearchd=false
 meson compile -C /var/tmp/deck-build-usr src/deck
 
-# 2. Backup, atomic install, verify, restart preserving --unlocked (root)
-cp -a /usr/libexec/deck /usr/libexec/deck.pre-11b01e56
-install -m 0755 -o root -g root /var/tmp/deck-build-usr/src/deck /usr/libexec/deck.new
-mv -f /usr/libexec/deck.new /usr/libexec/deck
-sha256sum /usr/libexec/deck /var/tmp/deck-build-usr/src/deck
-strings /usr/libexec/deck | grep -c supply_connected
-strings /usr/libexec/deck | grep -c apply_upower_state
-systemctl restart omnipha-ui.service
-ps -ef | grep '[d]eck --unlocked'
+# 2. Assert audited artifact hash (fail closed), backup, atomic install,
+#    post-install copy-integrity check, restart preserving --unlocked (root)
+(
+  set -eu
+  expected=9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24
+  printf '%s  %s\n' "$expected" /var/tmp/deck-build-usr/src/deck | sha256sum -c - || { echo "ABORT: /var/tmp/deck-build-usr/src/deck sha256 mismatch (expected $expected); do not install, re-run step 1" >&2; exit 1; }
+  if [ ! -e /usr/libexec/deck.pre-11b01e56 ]; then
+    cp -a /usr/libexec/deck /usr/libexec/deck.pre-11b01e56
+  fi
+  install -m 0755 -o root -g root /var/tmp/deck-build-usr/src/deck /usr/libexec/deck.new
+  mv -f /usr/libexec/deck.new /usr/libexec/deck
+  # Post-install copy-integrity check only (NOT the audit check; expected sha256 was asserted before install)
+  sha256sum /usr/libexec/deck /var/tmp/deck-build-usr/src/deck
+  strings /usr/libexec/deck | grep -c supply_connected
+  strings /usr/libexec/deck | grep -c apply_upower_state
+  systemctl restart omnipha-ui.service
+  ps -ef | grep '[d]eck --unlocked'
+)
 ```
 
-Rollback (root):
+On pre-install hash mismatch (or missing/unreadable artifact), step 2 aborts before creating the backup or running `install`: do not install; re-run step 1 and re-audit the rebuilt artifact (updating `expected` only after audit) before deploying. An existing `/usr/libexec/deck.pre-11b01e56` backup is preserved across retries rather than overwritten. The post-install `sha256sum /usr/libexec/deck /var/tmp/deck-build-usr/src/deck` line is a copy-integrity check only (it confirms the installed file matches its source and cannot detect an unaudited source binary).
+
+Rollback (root; non-destructive and repeatable — backup is copied, not moved):
 
 ```sh
-mv -f /usr/libexec/deck.pre-11b01e56 /usr/libexec/deck
-systemctl restart omnipha-ui.service
-ps -ef | grep '[d]eck --unlocked'
+(
+  set -eu
+  backup=/usr/libexec/deck.pre-11b01e56
+  if [ ! -f "$backup" ] || [ ! -s "$backup" ]; then
+    echo "ABORT: rollback backup $backup is missing or empty; refusing to modify /usr/libexec/deck." >&2
+    exit 1
+  fi
+  install -m 0755 -o root -g root "$backup" /usr/libexec/deck.rollback.new
+  mv -f /usr/libexec/deck.rollback.new /usr/libexec/deck
+  # Post-rollback copy-integrity check (compare against section 1 pre-fix sha256 e32420dcb7d12c32d74b5fc7e6007512d9a00579a6c808d2cdb7e7b0b8a8b174)
+  sha256sum /usr/libexec/deck "$backup"
+  systemctl restart omnipha-ui.service
+  ps -ef | grep '[d]eck --unlocked'
+)
 ```
+
+Because rollback stages a copy with `install` and atomically swaps `/usr/libexec/deck.rollback.new` into `/usr/libexec/deck`, `/usr/libexec/deck.pre-11b01e56` remains intact so rollback can be repeated (including after a partial first deploy). If the backup is missing or empty, rollback aborts immediately before modifying `/usr/libexec/deck` or restarting `omnipha-ui.service`.
+
+#### Verified fail-closed assertion output (2026-12-21)
+
+Unprivileged host proof (no root, no `install`, no `mv`, no `systemctl`, no `/usr` writes; `/usr/libexec/deck` remains pre-fix at `e32420dcb7d12c32d74b5fc7e6007512d9a00579a6c808d2cdb7e7b0b8a8b174`):
+
+- Pass case (expected audited sha256):
+  ```sh
+  ( expected=9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24; printf '%s  %s\n' "$expected" /var/tmp/deck-build-usr/src/deck | sha256sum -c - || { echo "ABORT: /var/tmp/deck-build-usr/src/deck sha256 mismatch (expected $expected); do not install, re-run step 1" >&2; exit 1; } )
+  ```
+  - Exit code: `0`
+  - Output:
+    ```text
+    /var/tmp/deck-build-usr/src/deck: OK
+    ```
+- Fail case (deliberately wrong expected sha256):
+  ```sh
+  ( expected=0000000000000000000000000000000000000000000000000000000000000000; printf '%s  %s\n' "$expected" /var/tmp/deck-build-usr/src/deck | sha256sum -c - || { echo "ABORT: /var/tmp/deck-build-usr/src/deck sha256 mismatch (expected $expected); do not install, re-run step 1" >&2; exit 1; } )
+  ```
+  - Exit code: `1`
+  - Output:
+    ```text
+    /var/tmp/deck-build-usr/src/deck: FAILED
+    sha256sum: WARNING: 1 computed checksum did NOT match
+    ABORT: /var/tmp/deck-build-usr/src/deck sha256 mismatch (expected 0000000000000000000000000000000000000000000000000000000000000000); do not install, re-run step 1
+    ```
 
 #### Verified step 1 build output (2026-12-21)
 
