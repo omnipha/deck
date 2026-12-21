@@ -81,3 +81,72 @@ Upstream is not merged automatically. Look at upstream releases and security fix
 - GitHub Actions CI runs with `-Dphoc_tests=disabled` because `omnipha/keel` requires `wayland >= 1.24.0`
   / `wlroots 0.20.2` (Debian forky, unavailable in Debian trixie apt); `phoc`, `integration`, and
   `screenshots` suites are gated on `-Dphoc_tests=enabled` and verified on-device (`mb007`).
+
+## Deploying the PENDING_CHARGE fix (d9a2b93 / 11b01e56)
+
+### 1. Gap evidence
+
+| Artifact | Size (bytes) | mtime (UTC) | Owner/mode | sha256 | `supply_connected` count | `apply_upower_state` count |
+|---|---|---|---|---|---|---|
+| `/usr/libexec/deck` | `10815864` | `2026-12-20 15:03:39` | `root:root 0755` | `e32420dcb7d12c32d74b5fc7e6007512d9a00579a6c808d2cdb7e7b0b8a8b174` | `0` | `0` |
+| `_build/src/deck` | `10990704` | `2026-12-21 04:44:06` | `user:user 0700` | `bc98eeddeb3c9663ff02e99411ab30ca1d58c8f2ecd0bf53c796e9191f55725c` | `3` | `1` |
+
+- `installed_has_fix=false`
+- Running process: PID `489` `/usr/libexec/deck --unlocked` (parent PID `458` `/usr/bin/keel`, unit `omnipha-ui.service`)
+- Source commit on `main`: `11b01e56a7bfddfc230f88fcbd3d62b960d80ffc` (merge of `d9a2b93eec367ef2804289100477244a7d43c635`)
+
+### 2. Install mechanism
+
+- `dpkg -S /usr/libexec/deck`: no package (`dpkg-query: no path found matching pattern /usr/libexec/deck`)
+- `dpkg -l '*deck*' '*phosh*'`: no `deck` package installed (`un phosh` only); no `.deb` present
+- `debian/deck.install`: lists `usr/libexec/deck` (via `debian/rules` `dh_auto_configure` / `dh_auto_install`; requires `root` for `dpkg -i`)
+- `meson.build`: `libexecdir = prefix / get_option('libexecdir')` (`libexec`)
+- Existing `_build` options: `prefix=/usr/local`, `libexecdir=libexec`, `libdir=lib/aarch64-linux-gnu`
+- `meson install -C _build` destination: `/usr/local/libexec/deck` (not `/usr/libexec/deck`)
+- `_build/phosh-config.h`: `PHOSH_PLUGINS_DIR="/usr/local/lib/aarch64-linux-gnu/deck/plugins"`, `PHOSH_DATA_DIR="/usr/local/share"`, `LOCALEDIR="/usr/local/share/locale"` (`/usr/local/lib/aarch64-linux-gnu/deck` does not exist)
+- `/usr/libexec/deck` compiled paths: `/usr/lib/aarch64-linux-gnu/deck/plugins`, `/usr/share/locale`
+- `src/meson.build`: `battery-manager.c` statically linked into `src/deck` via `phosh_static_lib_dep` (`bindings-lib=false`)
+- Identical `DT_NEEDED` set between `/usr/libexec/deck` and `_build/src/deck`; no `RPATH`/`RUNPATH`
+- Target install command: `meson install -C <prefix=/usr builddir>` or single-binary `install` + `mv -f` to `/usr/libexec/deck`
+- Privilege required: `root` (`uid=0` / `sudo`); `/usr/libexec` is `drwxr-xr-x root:root`
+- Runtime launcher: `/etc/systemd/system/omnipha-ui.service` (`KillMode=control-group`, `After=seatd.service mb014-usb-net.service ssh.service`) -> `/usr/local/sbin/omnipha-ui-start.sh` -> `exec /usr/libexec/deck --unlocked`
+
+### 3. Deploy and rollback commands
+
+Deploy:
+
+```sh
+# 1. Build for prefix=/usr (unprivileged)
+cd /home/user/github_repos/deck
+meson setup /var/tmp/deck-build-usr --prefix=/usr --libdir=lib/aarch64-linux-gnu --libexecdir=libexec -Dcompositor=/usr/bin/keel -Dgtk_doc=false -Dman=false -Dsearchd=false
+meson compile -C /var/tmp/deck-build-usr src/deck
+
+# 2. Backup, atomic install, verify, restart preserving --unlocked (root)
+cp -a /usr/libexec/deck /usr/libexec/deck.pre-11b01e56
+install -m 0755 -o root -g root /var/tmp/deck-build-usr/src/deck /usr/libexec/deck.new
+mv -f /usr/libexec/deck.new /usr/libexec/deck
+sha256sum /usr/libexec/deck /var/tmp/deck-build-usr/src/deck
+strings /usr/libexec/deck | grep -c supply_connected
+strings /usr/libexec/deck | grep -c apply_upower_state
+systemctl restart omnipha-ui.service
+ps -ef | grep '[d]eck --unlocked'
+```
+
+Rollback (root):
+
+```sh
+mv -f /usr/libexec/deck.pre-11b01e56 /usr/libexec/deck
+systemctl restart omnipha-ui.service
+ps -ef | grep '[d]eck --unlocked'
+```
+
+### 4. Test result
+
+- `meson compile -C _build`: exit `0` (`ninja: no work to do.`)
+- `meson test -C _build --no-suite screenshots` (private headless `keel`, `WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`, `WLR_LIBINPUT_NO_DEVICES=1`, temp `XDG_RUNTIME_DIR` in `/tmp`, `env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY`, `GDK_BACKEND=wayland`, `NO_AT_BRIDGE=1`): exit `9` (`Ok: 66, Expected Fail: 0, Fail: 8, Unexpected Pass: 0, Skipped: 0, Timeout: 1`)
+- `14/75 deck:unit / battery-info OK 0.15s`
+- `ok 1 /phosh/battery-manager/sysfs-states`
+- `ok 2 /phosh/battery-manager/upower-pending-charge`
+- `ok 3 /phosh/battery-info/quick-setting-states`
+- `ok 4 /phosh/battery-info/quick-settings-ui-enables-supply-info`
+- Unrelated non-OK (9): `46/75 deck:unit / search-provider` (`SIGTRAP`), `50/75 lockshield`, `52/75 layer-surface`, `54/75 notification-banner`, `55/75 drag-surface`, `56/75 system-modal`, `75/75 background` (`TIMEOUT`, `_gtk_css_provider_load_named: assertion '!g_str_equal (name, DEFAULT_THEME_NAME)' failed`), `60/75 deck:integration / shell` (`exit status 1`, `Lost connection to Wayland compositor.`), `72/75 deck:integration / screenshot-manager` (`SIGSEGV`)
