@@ -90,7 +90,7 @@ Upstream is not merged automatically. Look at upstream releases and security fix
 |---|---|---|---|---|---|---|
 | `/usr/libexec/deck` | `10815864` | `2026-12-20 15:03:39` | `root:root 0755` | `e32420dcb7d12c32d74b5fc7e6007512d9a00579a6c808d2cdb7e7b0b8a8b174` | `0` | `0` |
 | `_build/src/deck` | `10990704` | `2026-12-21 04:44:06` | `user:user 0700` | `bc98eeddeb3c9663ff02e99411ab30ca1d58c8f2ecd0bf53c796e9191f55725c` | `3` | `1` |
-| `/var/tmp/deck-build-usr/src/deck` | `10997800` | `2026-12-21 06:13:05` | `user:user 0700` | `9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24` | `3` | `1` |
+| `/var/tmp/deck-build-usr/src/deck` | `10991096` | `2026-12-21 07:51:36` | `user:user 0700` | `f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e` | `3` | `1` |
 
 - `installed_has_fix=false`
 - Running process: PID `489` `/usr/libexec/deck --unlocked` (parent PID `458` `/usr/bin/keel`, unit `omnipha-ui.service`)
@@ -114,27 +114,50 @@ Upstream is not merged automatically. Look at upstream releases and security fix
 
 ### 3. Deploy and rollback commands
 
+`/usr/lib/tmpfiles.d/tmp.conf` line 12 sets `q /var/tmp 1777 root root 30d`, so `/var/tmp/deck-build-usr` can be reaped after 30 days. Step 1 therefore wipes any pre-existing builddir config, normalizes source and build paths via GCC `-ffile-prefix-map` (making the entire unstripped `src/deck` artifact bit-identical across build directory names and depths), and asserts `/usr` paths in `phosh-config.h` before compiling.
+
+If `/var/tmp/deck-build-usr` is gone (or expired by `systemd-tmpfiles`), re-run step 1 (optionally setting `BUILDDIR=<abs-path-without-spaces>`). Step 1 reproduces the exact audited sha256 `f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e` for source commit `11b01e56a7bfddfc230f88fcbd3d62b960d80ffc` on this host toolchain (`meson 1.7.0`, `gcc 14.2.0`, `ld.bfd 2.44`), so step 2's fail-closed check remains actionable from any build directory. Pass the same `BUILDDIR` to step 2 if overridden.
+
 Deploy:
 
 ```sh
-# 1. Build for prefix=/usr (unprivileged)
-cd /home/user/github_repos/deck
-meson setup /var/tmp/deck-build-usr --prefix=/usr --libdir=lib/aarch64-linux-gnu --libexecdir=libexec -Dcompositor=/usr/bin/keel -Dgtk_doc=false -Dman=false -Dsearchd=false
-meson compile -C /var/tmp/deck-build-usr src/deck
-
-# 2. Assert audited artifact hash (fail closed), backup, atomic install,
-#    post-install copy-integrity check, restart preserving --unlocked (root)
+# 1. Build for prefix=/usr (unprivileged; wipes any stale meson config,
+#    normalizes source/build paths, and asserts /usr paths in phosh-config.h)
 (
   set -eu
-  expected=9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24
-  printf '%s  %s\n' "$expected" /var/tmp/deck-build-usr/src/deck | sha256sum -c - || { echo "ABORT: /var/tmp/deck-build-usr/src/deck sha256 mismatch (expected $expected); do not install, re-run step 1" >&2; exit 1; }
+  SRC=/home/user/github_repos/deck
+  BUILDDIR="${BUILDDIR:-/var/tmp/deck-build-usr}"
+  mkdir -p "$BUILDDIR"
+  B="$(realpath "$BUILDDIR")"
+  REL="$(realpath -m --relative-to="$B" "$SRC")"
+  cd "$SRC"
+  CFLAGS="-ffile-prefix-map=${SRC}/=/src/ -ffile-prefix-map=${REL}/=/src/ -ffile-prefix-map=${B}=/build" \
+    meson setup --wipe "$B" \
+      --prefix=/usr --libdir=lib/aarch64-linux-gnu --libexecdir=libexec \
+      -Dcompositor=/usr/bin/keel -Dgtk_doc=false -Dman=false -Dsearchd=false
+  grep -qx '#define PHOSH_PLUGINS_DIR "/usr/lib/aarch64-linux-gnu/deck/plugins"' "$B/phosh-config.h" \
+    || { echo "ABORT: unexpected PHOSH_PLUGINS_DIR in $B/phosh-config.h" >&2; exit 1; }
+  grep -qx '#define PHOSH_DATA_DIR "/usr/share"' "$B/phosh-config.h" \
+    || { echo "ABORT: unexpected PHOSH_DATA_DIR in $B/phosh-config.h" >&2; exit 1; }
+  grep -qx '#define LOCALEDIR "/usr/share/locale"' "$B/phosh-config.h" \
+    || { echo "ABORT: unexpected LOCALEDIR in $B/phosh-config.h" >&2; exit 1; }
+  meson compile -C "$B" src/deck
+)
+
+# 2. Assert audited path-independent artifact hash (fail closed), backup,
+#    atomic install, post-install copy-integrity check, restart preserving --unlocked (root)
+(
+  set -eu
+  BUILDDIR="${BUILDDIR:-/var/tmp/deck-build-usr}"
+  expected=f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e
+  printf '%s  %s\n' "$expected" "$BUILDDIR/src/deck" | sha256sum -c - || { echo "ABORT: $BUILDDIR/src/deck sha256 mismatch (expected $expected); do not install, re-run step 1" >&2; exit 1; }
   if [ ! -e /usr/libexec/deck.pre-11b01e56 ]; then
     cp -a /usr/libexec/deck /usr/libexec/deck.pre-11b01e56
   fi
-  install -m 0755 -o root -g root /var/tmp/deck-build-usr/src/deck /usr/libexec/deck.new
+  install -m 0755 -o root -g root "$BUILDDIR/src/deck" /usr/libexec/deck.new
   mv -f /usr/libexec/deck.new /usr/libexec/deck
   # Post-install copy-integrity check only (NOT the audit check; expected sha256 was asserted before install)
-  sha256sum /usr/libexec/deck /var/tmp/deck-build-usr/src/deck
+  sha256sum /usr/libexec/deck "$BUILDDIR/src/deck"
   strings /usr/libexec/deck | grep -c supply_connected
   strings /usr/libexec/deck | grep -c apply_upower_state
   systemctl restart omnipha-ui.service
@@ -142,7 +165,7 @@ meson compile -C /var/tmp/deck-build-usr src/deck
 )
 ```
 
-On pre-install hash mismatch (or missing/unreadable artifact), step 2 aborts before creating the backup or running `install`: do not install; re-run step 1 and re-audit the rebuilt artifact (updating `expected` only after audit) before deploying. An existing `/usr/libexec/deck.pre-11b01e56` backup is preserved across retries rather than overwritten. The post-install `sha256sum /usr/libexec/deck /var/tmp/deck-build-usr/src/deck` line is a copy-integrity check only (it confirms the installed file matches its source and cannot detect an unaudited source binary).
+On pre-install hash mismatch (or missing/unreadable artifact), step 2 aborts before creating the backup or running `install`: do not install; re-run step 1 (which wipes stale config and rebuilds path-independently). If the mismatch persists after a source change or toolchain upgrade, re-audit the rebuilt artifact and update `expected` only after audit before deploying. An existing `/usr/libexec/deck.pre-11b01e56` backup is preserved across retries rather than overwritten. The post-install `sha256sum /usr/libexec/deck "$BUILDDIR/src/deck"` line is a copy-integrity check only (it confirms the installed file matches its source and cannot detect an unaudited source binary).
 
 Rollback (root; non-destructive and repeatable — backup is copied, not moved):
 
@@ -165,13 +188,81 @@ Rollback (root; non-destructive and repeatable — backup is copied, not moved):
 
 Because rollback stages a copy with `install` and atomically swaps `/usr/libexec/deck.rollback.new` into `/usr/libexec/deck`, `/usr/libexec/deck.pre-11b01e56` remains intact so rollback can be repeated (including after a partial first deploy). If the backup is missing or empty, rollback aborts immediately before modifying `/usr/libexec/deck` or restarting `omnipha-ui.service`.
 
+#### Reproduced runbook defects (2026-12-21, unprivileged host)
+
+Two defects existed in the previous version of section 3 (`86dedf0dad4744ac92cfec379f4a54239c96932e`):
+
+- **Defect A (path-dependent pinned hash `9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24`):**
+  - Prior build without `-ffile-prefix-map` in `/var/tmp/deck-build-usr` vs a fresh build with identical options in `/var/tmp/deck-repro-a`:
+    ```sh
+    meson setup /var/tmp/deck-repro-a --prefix=/usr --libdir=lib/aarch64-linux-gnu --libexecdir=libexec -Dcompositor=/usr/bin/keel -Dgtk_doc=false -Dman=false -Dsearchd=false
+    meson compile -C /var/tmp/deck-repro-a src/deck
+    sha256sum /var/tmp/deck-build-usr/src/deck /var/tmp/deck-repro-a/src/deck
+    expected=9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24
+    printf '%s  %s\n' "$expected" /var/tmp/deck-repro-a/src/deck | sha256sum -c -
+    ```
+  - Exit codes: `repro_a_setup_rc=0`, `repro_a_compile_rc=0`, `sha256sum -c` exit `1`.
+  - Outputs:
+    ```text
+    9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24  /var/tmp/deck-build-usr/src/deck
+    ee79277d1b6092f7de667c4bbf2060b3d7ec2de5c9d0c9d48f514f754b0abe79  /var/tmp/deck-repro-a/src/deck
+    /var/tmp/deck-repro-a/src/deck: FAILED
+    sha256sum: WARNING: 1 computed checksum did NOT match
+    ```
+  - Section comparison (`readelf -SW`, 40 sections total): `36/40` byte-identical (including `.text` `1116268` B, `.rodata` `248720` B, `.data` `3628` B, `.dynstr` `40780` B, `.dynsym` `40080` B, `.data.rel.ro` `38592` B, `.gresource.phosh` `203544` B, `.gresource.cui` `28704` B, `.eh_frame` `284680` B, `.symtab` `320496` B, `.strtab` `309657` B, `.shstrtab` `416` B, `.comment` `31` B, `.note.ABI-tag` `32` B). Only `4/40` differed: `.note.gnu.build-id` (`7c4caa4c5f7f2d2f32ea5517cd3b9d6373164e70` vs `34d7565a20e0d7a61347fe0a2734421f633168b2`), `.debug_info`, `.debug_line`, and `.debug_line_str` (`25936` vs `25934` B), driven by `DW_AT_comp_dir` (`/var/tmp/deck-build-usr` vs `/var/tmp/deck-repro-a`).
+  - Stripping test (why approach `a` was not chosen over `-ffile-prefix-map`):
+    - `objcopy --strip-debug`: `equal=false` (`bfddca7ed20bc81f9792d61153f01e9c802b496a9cecd09c0c3ed20260ccd21d` vs `feb29f8720528925ec51e2e6a2b0264634f36909bc154eb5d29f5ca5770de7db`, `2865704` B) — `.note.gnu.build-id` still embeds the pre-strip debug hash.
+    - `objcopy --strip-all`: `equal=false` (`836e9c7267062fd7b3a1f97c77e82b7dd9f04d68dadadb11f048b0a851fbd16f` vs `527bf0bfb05823ab64915fae5979165e83739b6c5cbf6a9917674dfba0ce858b`, `2246208` B) — same `.note.gnu.build-id` difference.
+    - `objcopy --strip-debug --remove-section=.note.gnu.build-id`: `equal=true` at identical depth 2 (`5234458550fbc73ba6f62fd0a531b7af7fd948309fbefe8de77c193d3441d223`, `2865592` B, `32` section headers remaining), **but failed at depth 3** (unmapped `/var/tmp/deck-pfx-2/nested/src/deck`: `eb0bfc9f87eaee59240f93198a1171f8fc88be8d07ff56482d96e73621fb49ae`) because `.rodata` embeds relative `__FILE__` strings (`../../../home/user/github_repos/deck/src/*.c` vs `../../../../home/user/github_repos/deck/src/*.c`).
+    - `objcopy --strip-all --remove-section=.note.gnu.build-id`: `equal=true` at identical depth 2 (`de351bbedd176db92d3d16732132b46d76cf5f929beb69eaf9fce38bfe8345f9`, `2246120` B), same depth limitation plus drops `.symtab`/`.strtab`.
+
+- **Defect B (non-idempotent `meson setup` silently keeps foreign options):**
+  - Executed against `/var/tmp/deck-repro-b`:
+    ```sh
+    meson setup /var/tmp/deck-repro-b --prefix=/usr/local --libdir=lib/aarch64-linux-gnu --libexecdir=libexec -Dcompositor=/usr/bin/keel -Dgtk_doc=false -Dman=false -Dsearchd=false
+    meson setup /var/tmp/deck-repro-b --prefix=/usr --libdir=lib/aarch64-linux-gnu --libexecdir=libexec -Dcompositor=/usr/bin/keel -Dgtk_doc=false -Dman=false -Dsearchd=false
+    ```
+  - Exit codes: `setup1_rc=0`, `setup2_rc=0`.
+  - `setup2` output:
+    ```text
+    Directory already configured.
+
+    Just run your build command (e.g. ninja) and Meson will regenerate as necessary.
+    Run "meson setup --reconfigure" to force Meson to regenerate.
+
+    If build failures persist, run "meson setup --wipe" to rebuild from scratch
+    using the same options as passed when configuring the build.
+    ```
+  - Resulting state after `setup2`: `meson-info/intro-buildoptions.json`, `meson introspect --buildoptions`, and `meson-private/cmd_line.txt` all reported `prefix = /usr`, while `/var/tmp/deck-repro-b/phosh-config.h` still contained:
+    ```text
+    #define PHOSH_PLUGINS_DIR "/usr/local/lib/aarch64-linux-gnu/deck/plugins"
+    ```
+    Checking `intro-buildoptions.json` alone therefore would not detect the stale header; step 1 uses `meson setup --wipe` and directly asserts `phosh-config.h`.
+
+#### Verified path-independent build and guard proof (2026-12-21)
+
+- Chosen approach (`CFLAGS="-ffile-prefix-map=${SRC}/=/src/ -ffile-prefix-map=${REL}/=/src/ -ffile-prefix-map=${B}=/build"` with `meson setup --wipe` and `phosh-config.h` assertions) executed unprivileged on `aarch64` (`meson 1.7.0`, `gcc 14.2.0`, `ld.bfd 2.44`):
+  - **Fresh empty directory** (`/var/tmp/deck-fresh-empty`): `fresh_empty_rc=0`; `phosh-config.h` contains `PHOSH_PLUGINS_DIR "/usr/lib/aarch64-linux-gnu/deck/plugins"`, `PHOSH_DATA_DIR "/usr/share"`, `LOCALEDIR "/usr/share/locale"`.
+  - **Wrong-prefix poisoned directory** (`/var/tmp/deck-repro-b`, previously configured with `--prefix=/usr/local` and poisoned by bare `meson setup`): before `PHOSH_PLUGINS_DIR "/usr/local/lib/aarch64-linux-gnu/deck/plugins"`; after corrected step 1: `fixed_repro_b_rc=0`, `repro_b_compile_rc=0`, `PHOSH_PLUGINS_DIR "/usr/lib/aarch64-linux-gnu/deck/plugins"`, zero `/usr/local` strings, `sha256sum` = `f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e`.
+  - **Different build directory names and depths** (all full unstripped `src/deck`, `10991096` bytes, Build ID `0e7f972f5282f967c98ffa21038e452904ad9e6d`, `cmp rc=0`):
+    - `/var/tmp/deck-build-usr/src/deck` (depth 2): `f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e`
+    - `/var/tmp/deck-pfx-1/src/deck` (depth 2): `f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e`
+    - `/var/tmp/deck-pfx-2/nested/src/deck` (depth 3, `REL=../../../../home/user/github_repos/deck`): `f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e`
+    - `/var/tmp/deck-repro-b/src/deck` (depth 2, recovered from `/usr/local`): `f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e`
+  - **Semantic equivalence vs previous unmapped build `9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24`:**
+    - `.rodata` string diff: `178` `__FILE__` entries rewritten from `../../../home/user/github_repos/deck/src/*.c` to `/src/src/*.c`, `non-path diffs: old=0 new=0` (`.rodata` size `248720` -> `243024`, `-5696` B).
+    - Byte-identical sections: `.dynstr` (`40780` B), `.dynsym` (`40080` B), `.gresource.phosh` (`203544` B), `.gresource.cui` (`28704` B), `.strtab` (`309657` B), `.comment` (`31` B), `.note.ABI-tag` (`32` B).
+    - Same-size sections whose bytes shifted only due to `.rodata` shrinking (`.text` `1116268` B, `.data` `3628` B, `.data.rel.ro` `38592` B, `.eh_frame` `284680` B, `.eh_frame_hdr` `47532` B, `.rela.dyn` `68448` B, `.symtab` `320496` B) plus rebuilt `.note.gnu.build-id` and `.debug_*`.
+    - `DW_AT_comp_dir`: `/build`; zero `/var/tmp`, `deck-pfx`, `deck-build-usr`, `github_repos`, or `/usr/local` strings anywhere in the binary.
+    - Probe directories `/var/tmp/deck-repro-a`, `/var/tmp/deck-repro-b`, `/var/tmp/deck-pfx-1`, `/var/tmp/deck-pfx-2`, and `/var/tmp/deck-fresh-empty` were removed after verification; only `/var/tmp/deck-build-usr` remains.
+
 #### Verified fail-closed assertion output (2026-12-21)
 
 Unprivileged host proof (no root, no `install`, no `mv`, no `systemctl`, no `/usr` writes; `/usr/libexec/deck` remains pre-fix at `e32420dcb7d12c32d74b5fc7e6007512d9a00579a6c808d2cdb7e7b0b8a8b174`):
 
-- Pass case (expected audited sha256):
+- Pass case (expected audited path-independent sha256):
   ```sh
-  ( expected=9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24; printf '%s  %s\n' "$expected" /var/tmp/deck-build-usr/src/deck | sha256sum -c - || { echo "ABORT: /var/tmp/deck-build-usr/src/deck sha256 mismatch (expected $expected); do not install, re-run step 1" >&2; exit 1; } )
+  ( expected=f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e; BUILDDIR=/var/tmp/deck-build-usr; printf '%s  %s\n' "$expected" "$BUILDDIR/src/deck" | sha256sum -c - || { echo "ABORT: $BUILDDIR/src/deck sha256 mismatch (expected $expected); do not install, re-run step 1" >&2; exit 1; } )
   ```
   - Exit code: `0`
   - Output:
@@ -180,7 +271,7 @@ Unprivileged host proof (no root, no `install`, no `mv`, no `systemctl`, no `/us
     ```
 - Fail case (deliberately wrong expected sha256):
   ```sh
-  ( expected=0000000000000000000000000000000000000000000000000000000000000000; printf '%s  %s\n' "$expected" /var/tmp/deck-build-usr/src/deck | sha256sum -c - || { echo "ABORT: /var/tmp/deck-build-usr/src/deck sha256 mismatch (expected $expected); do not install, re-run step 1" >&2; exit 1; } )
+  ( expected=0000000000000000000000000000000000000000000000000000000000000000; BUILDDIR=/var/tmp/deck-build-usr; printf '%s  %s\n' "$expected" "$BUILDDIR/src/deck" | sha256sum -c - || { echo "ABORT: $BUILDDIR/src/deck sha256 mismatch (expected $expected); do not install, re-run step 1" >&2; exit 1; } )
   ```
   - Exit code: `1`
   - Output:
@@ -193,26 +284,27 @@ Unprivileged host proof (no root, no `install`, no `mv`, no `systemctl`, no `/us
 #### Verified step 1 build output (2026-12-21)
 
 - Executed verbatim on host `aarch64` (`meson 1.7.0`, `gcc 14.2.0`, `ld.bfd 2.44`):
-  - `meson setup` exit code: `0`
-  - `meson compile -C /var/tmp/deck-build-usr src/deck` exit code: `0` (`[394/394] Linking target src/deck`, `43s`)
+  - `meson setup --wipe` exit code: `0`
+  - `meson compile -C /var/tmp/deck-build-usr src/deck` exit code: `0` (`[394/394] Linking target src/deck`)
 - Produced artifact `/var/tmp/deck-build-usr/src/deck`:
   - ELF: `ELF64`, little-endian, `DYN` (PIE), `AArch64`
-  - Size: `10997800` bytes
-  - mtime: `2026-12-21 06:13:05.111496142 +0000`
+  - Size: `10991096` bytes
+  - mtime: `2026-12-21 07:51:36.271607729 +0000`
   - Owner/mode: `user:user 0700`
-  - sha256: `9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24`
+  - Build ID: `0e7f972f5282f967c98ffa21038e452904ad9e6d`
+  - sha256: `f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e`
 - Fix verification strings and symbols:
   - `strings /var/tmp/deck-build-usr/src/deck | grep -c supply_connected` = `3` (`phosh_battery_manager_get_supply_connected`)
   - `strings /var/tmp/deck-build-usr/src/deck | grep -c apply_upower_state` = `1` (`apply_upower_state`)
   - `nm` symbols: `00000000000bbaa0 T phosh_battery_manager_get_supply_connected`, `00000000000bb684 T phosh_battery_manager_update_upower_state`
-- Compiled-in paths (`/usr`-prefixed, zero `/usr/local` occurrences):
+- Compiled-in paths (`/usr`-prefixed, zero `/usr/local`, `/var/tmp`, `deck-build-usr`, or `github_repos` occurrences):
   - `/var/tmp/deck-build-usr/phosh-config.h`: `PHOSH_PLUGINS_DIR="/usr/lib/aarch64-linux-gnu/deck/plugins"`, `PHOSH_DATA_DIR="/usr/share"`, `LOCALEDIR="/usr/share/locale"` (`PHOSH_DATA_DIR` is not directly referenced in `src/*.c`)
   - Binary strings matching `^/usr(/(local)?)?/(lib|libexec|share)`: `/usr/lib/aarch64-linux-gnu/deck/plugins`, `/usr/lib/aarch64-linux-gnu/glib-2.0/include`, `/usr/lib/gcc/aarch64-linux-gnu/14/include`, `/usr/share/locale`
-  - `strings /var/tmp/deck-build-usr/src/deck | grep '/usr/local'`: none
+  - `strings /var/tmp/deck-build-usr/src/deck | grep -E '/usr/local|/var/tmp|github_repos|deck-build-usr'`: none
 - `DT_NEEDED` comparison vs `/usr/libexec/deck`: identical 39-entry set, no `RPATH`/`RUNPATH`:
   - `ld-linux-aarch64.so.1`, `libappstream.so.5`, `libatk-1.0.so.0`, `libc.so.6`, `libcairo.so.2`, `libcallaudio-0.1.so.0`, `libdconf.so.1`, `libfeedback-0.0.so.0`, `libfribidi.so.0`, `libgcr-base-3.so.1`, `libgcr-ui-3.so.1`, `libgdk-3.so.0`, `libgdk_pixbuf-2.0.so.0`, `libgio-2.0.so.0`, `libglib-2.0.so.0`, `libgmobile.so.0`, `libgmodule-2.0.so.0`, `libgnome-bluetooth-3.0.so.13`, `libgnome-desktop-3.so.20`, `libgobject-2.0.so.0`, `libgtk-3.so.0`, `libgudev-1.0.so.0`, `libhandy-1.so.0`, `libjson-glib-1.0.so.0`, `libm.so.6`, `libmm-glib.so.0`, `libnm.so.0`, `libpam.so.0`, `libpango-1.0.so.0`, `libpipewire-0.3.so.0`, `libpolkit-agent-1.so.0`, `libpolkit-gobject-1.so.0`, `libpulse-mainloop-glib.so.0`, `libpulse.so.0`, `libsecret-1.so.0`, `libsoup-3.0.so.0`, `libsystemd.so.0`, `libupower-glib.so.3`, `libwayland-client.so.0`
 - `--unlocked` support verified (binary not executed against live session):
-  - `main` (`0x34b00`) registers `GOptionEntry` `{"unlocked", 'U', 0, G_OPTION_ARG_NONE, &unlocked, "Don't start with screen locked", NULL}` (`.rodata` `0x147f80`, tail-merged suffix of `"notify::unlocked"` at `0x147f78`; short flag `0x55` `'U'`; help string at `0x1454d0`)
+  - `main` (`0x34b00`) registers `GOptionEntry` `{"unlocked", 'U', 0, G_OPTION_ARG_NONE, &unlocked, "Don't start with screen locked", NULL}` (`.rodata` `0x147e40`, tail-merged suffix of `"notify::unlocked"` at `0x147e38`; short flag `0x55` `'U'` at `0x34b8c`; help string at `0x1454b0`)
 - `/usr/libexec/deck` was not modified and remains pre-fix (`e32420dcb7d12c32d74b5fc7e6007512d9a00579a6c808d2cdb7e7b0b8a8b174`, `supply_connected=0`, `apply_upower_state=0`) until a root operator runs step 2.
 
 ### 4. Test result
@@ -228,25 +320,21 @@ Unprivileged host proof (no root, no `install`, no `mv`, no `systemctl`, no `/us
 
 #### Verified `prefix=/usr` `battery-info` test (2026-12-21)
 
-- Build dir `/var/tmp/deck-build-usr` options (`meson-info/intro-buildoptions.json`): `prefix=/usr`, `libdir=lib/aarch64-linux-gnu`, `libexecdir=libexec`, `compositor=/usr/bin/keel`, `tests=True`, `unlocked=False`, `gtk_doc=False`, `man=False`, `searchd=False`, `phoc_tests=auto`
+- Build dir `/var/tmp/deck-build-usr` options (`meson-info/intro-buildoptions.json`): `prefix=/usr`, `libdir=lib/aarch64-linux-gnu`, `libexecdir=libexec`, `compositor=/usr/bin/keel`, `tests=True`, `unlocked=False`, `gtk_doc=False`, `man=False`, `searchd=False`, `phoc_tests=auto`, `c_args=['-ffile-prefix-map=/home/user/github_repos/deck/=/src/', '-ffile-prefix-map=../../../home/user/github_repos/deck/=/src/', '-ffile-prefix-map=/var/tmp/deck-build-usr=/build']`
 - Compile:
-  - `meson compile -C /var/tmp/deck-build-usr tests/test-battery-info`: exit `0` (`[28/28] Linking target tests/test-battery-info`)
-  - Artifact `/var/tmp/deck-build-usr/tests/test-battery-info`: `2265536` bytes, mtime `2026-12-21 06:43:25.125090467 +0000`, `user:user 0700`, sha256 `abb12267ceeafdceac217aace332ae4d9d082c98925a245373eebe23116588af`
-  - `/var/tmp/deck-build-usr/src/deck` unchanged: `10997800` bytes, sha256 `9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24`
-- Test runs:
-  - Bare (no display): `meson test -C /var/tmp/deck-build-usr battery-info --print-errorlogs`: exit `1` (`1/1 deck:unit / battery-info FAIL 0.05s killed by signal 5 SIGTRAP`, `Gtk-WARNING **: 06:43:37.666: cannot open display:`)
-  - Headless private `keel` (`$RT` from `mktemp -d /tmp/deck-usr-test-rt.XXXXXX`, mode `0700`, `$RT/keel.ini` containing `[core]` / `xwayland=false`):
-    `env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY XDG_RUNTIME_DIR="$RT" WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 GDK_BACKEND=wayland NO_AT_BRIDGE=1 timeout 60 /usr/bin/keel -C "$RT/keel.ini" -E "sh -c 'meson test -C /var/tmp/deck-build-usr battery-info --print-errorlogs -v; echo \$? >\"$RT/rc\"'"`
-    - `keel` exit `0`, `meson test` exit `0` (`1/1 deck:unit / battery-info OK 0.18s`; `Ok: 1, Expected Fail: 0, Fail: 0, Unexpected Pass: 0, Skipped: 0, Timeout: 0`)
+  - `meson compile -C /var/tmp/deck-build-usr tests/test-battery-info`: exit `0`
+  - Artifact `/var/tmp/deck-build-usr/tests/test-battery-info`: `2263984` bytes, mtime `2026-12-21 07:52:37.017418247 +0000`, sha256 `5694aaeab1a62a27f5c8394ee98760eb3bc0d788419f1e939d05c15fad73265e`
+  - `/var/tmp/deck-build-usr/src/deck` unchanged: `10991096` bytes, sha256 `f4152cc4f8c6cec781276053addc48f4d9a93902b8f7f700b011c9ff1fcdb61e`
+- Test run (headless private `keel`, `$RT` from `mktemp -d /var/tmp/deck-usr-test-rt.XXXXXX`, mode `0700`, `$RT/keel.ini` containing `[core]` / `xwayland=false`):
+  `env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY XDG_RUNTIME_DIR="$RT" WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 GDK_BACKEND=wayland NO_AT_BRIDGE=1 timeout 60 /usr/bin/keel -C "$RT/keel.ini" -E "sh -c 'meson test -C /var/tmp/deck-build-usr battery-info --print-errorlogs -v; echo \$? >\"$RT/rc\"'"`
+  - `keel` exit `0`, `meson test` exit `0` (`Ok: 1, Expected Fail: 0, Fail: 0, Unexpected Pass: 0, Skipped: 0, Timeout: 0`)
 - Verbatim TAP lines (`/var/tmp/deck-build-usr/meson-logs/testlog.txt`):
-  - `TAP version 14`
-  - `1..4`
   - `ok 1 /phosh/battery-manager/sysfs-states`
   - `ok 2 /phosh/battery-manager/upower-pending-charge`
   - `ok 3 /phosh/battery-info/quick-setting-states`
   - `ok 4 /phosh/battery-info/quick-settings-ui-enables-supply-info`
-- Testlogs: `/var/tmp/deck-build-usr/meson-logs/testlog.txt` (also `testlog.json`, `testlog.junit.xml`)
 - Linking and `RPATH`/`RUNPATH` (`readelf -d`, `ldd`):
-  - `/var/tmp/deck-build-usr/tests/test-battery-info`: `20` `DT_NEEDED` entries (`ld-linux-aarch64.so.1`, `libatk-1.0.so.0`, `libc.so.6`, `libcairo.so.2`, `libfeedback-0.0.so.0`, `libgdk-3.so.0`, `libgdk_pixbuf-2.0.so.0`, `libgio-2.0.so.0`, `libglib-2.0.so.0`, `libgobject-2.0.so.0`, `libgtk-3.so.0`, `libgudev-1.0.so.0`, `libhandy-1.so.0`, `libm.so.6`, `libnm.so.0`, `libpango-1.0.so.0`, `libsoup-3.0.so.0`, `libsystemd.so.0`, `libupower-glib.so.3`, `libwayland-client.so.0`), strict subset of `/usr/libexec/deck` (`39` entries; `0` test-only), no `RPATH`/`RUNPATH`, zero `/usr/local` strings
-  - `ldd` resolution: `0` mismatches vs `/usr/libexec/deck` (`88/88` for `test-battery-info`, `140/140` for `/var/tmp/deck-build-usr/src/deck`), zero missing or non-system paths
+  - `/var/tmp/deck-build-usr/tests/test-battery-info`: `20` `DT_NEEDED` entries, strict subset of `/usr/libexec/deck` (`0` test-only), no `RPATH`/`RUNPATH`, zero `/usr/local` strings
+  - `ldd` resolution: `0` library-path mismatches vs `/usr/libexec/deck` (`141` lines for `/var/tmp/deck-build-usr/src/deck` vs `141` lines for `/usr/libexec/deck`, differing only in ASLR base addresses for `ld-linux-aarch64.so.1` and `linux-vdso.so.1`; `89` lines for `test-battery-info`)
+- Prior unmapped build `9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24` test run is recorded in commit `e830f8a`.
 - `/usr/libexec/deck` unchanged and pre-fix (`e32420dcb7d12c32d74b5fc7e6007512d9a00579a6c808d2cdb7e7b0b8a8b174`, `supply_connected=0`, `apply_upower_state=0`) until a root operator runs step 2.
