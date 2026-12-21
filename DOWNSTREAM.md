@@ -176,3 +176,28 @@ ps -ef | grep '[d]eck --unlocked'
 - `ok 3 /phosh/battery-info/quick-setting-states`
 - `ok 4 /phosh/battery-info/quick-settings-ui-enables-supply-info`
 - Unrelated non-OK (9): `46/75 deck:unit / search-provider` (`SIGTRAP`), `50/75 lockshield`, `52/75 layer-surface`, `54/75 notification-banner`, `55/75 drag-surface`, `56/75 system-modal`, `75/75 background` (`TIMEOUT`, `_gtk_css_provider_load_named: assertion '!g_str_equal (name, DEFAULT_THEME_NAME)' failed`), `60/75 deck:integration / shell` (`exit status 1`, `Lost connection to Wayland compositor.`), `72/75 deck:integration / screenshot-manager` (`SIGSEGV`)
+
+#### Verified `prefix=/usr` `battery-info` test (2026-12-21)
+
+- Build dir `/var/tmp/deck-build-usr` options (`meson-info/intro-buildoptions.json`): `prefix=/usr`, `libdir=lib/aarch64-linux-gnu`, `libexecdir=libexec`, `compositor=/usr/bin/keel`, `tests=True`, `unlocked=False`, `gtk_doc=False`, `man=False`, `searchd=False`, `phoc_tests=auto`
+- Compile:
+  - `meson compile -C /var/tmp/deck-build-usr tests/test-battery-info`: exit `0` (`[28/28] Linking target tests/test-battery-info`)
+  - Artifact `/var/tmp/deck-build-usr/tests/test-battery-info`: `2265536` bytes, mtime `2026-12-21 06:43:25.125090467 +0000`, `user:user 0700`, sha256 `abb12267ceeafdceac217aace332ae4d9d082c98925a245373eebe23116588af`
+  - `/var/tmp/deck-build-usr/src/deck` unchanged: `10997800` bytes, sha256 `9efe6ccce34e22d5a306f5fbba52966ae39b851939f08fe417b6de8901265f24`
+- Test runs:
+  - Bare (no display): `meson test -C /var/tmp/deck-build-usr battery-info --print-errorlogs`: exit `1` (`1/1 deck:unit / battery-info FAIL 0.05s killed by signal 5 SIGTRAP`, `Gtk-WARNING **: 06:43:37.666: cannot open display:`)
+  - Headless private `keel` (`$RT` from `mktemp -d /tmp/deck-usr-test-rt.XXXXXX`, mode `0700`, `$RT/keel.ini` containing `[core]` / `xwayland=false`):
+    `env -u DBUS_SESSION_BUS_ADDRESS -u DISPLAY XDG_RUNTIME_DIR="$RT" WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 GDK_BACKEND=wayland NO_AT_BRIDGE=1 timeout 60 /usr/bin/keel -C "$RT/keel.ini" -E "sh -c 'meson test -C /var/tmp/deck-build-usr battery-info --print-errorlogs -v; echo \$? >\"$RT/rc\"'"`
+    - `keel` exit `0`, `meson test` exit `0` (`1/1 deck:unit / battery-info OK 0.18s`; `Ok: 1, Expected Fail: 0, Fail: 0, Unexpected Pass: 0, Skipped: 0, Timeout: 0`)
+- Verbatim TAP lines (`/var/tmp/deck-build-usr/meson-logs/testlog.txt`):
+  - `TAP version 14`
+  - `1..4`
+  - `ok 1 /phosh/battery-manager/sysfs-states`
+  - `ok 2 /phosh/battery-manager/upower-pending-charge`
+  - `ok 3 /phosh/battery-info/quick-setting-states`
+  - `ok 4 /phosh/battery-info/quick-settings-ui-enables-supply-info`
+- Testlogs: `/var/tmp/deck-build-usr/meson-logs/testlog.txt` (also `testlog.json`, `testlog.junit.xml`)
+- Linking and `RPATH`/`RUNPATH` (`readelf -d`, `ldd`):
+  - `/var/tmp/deck-build-usr/tests/test-battery-info`: `20` `DT_NEEDED` entries (`ld-linux-aarch64.so.1`, `libatk-1.0.so.0`, `libc.so.6`, `libcairo.so.2`, `libfeedback-0.0.so.0`, `libgdk-3.so.0`, `libgdk_pixbuf-2.0.so.0`, `libgio-2.0.so.0`, `libglib-2.0.so.0`, `libgobject-2.0.so.0`, `libgtk-3.so.0`, `libgudev-1.0.so.0`, `libhandy-1.so.0`, `libm.so.6`, `libnm.so.0`, `libpango-1.0.so.0`, `libsoup-3.0.so.0`, `libsystemd.so.0`, `libupower-glib.so.3`, `libwayland-client.so.0`), strict subset of `/usr/libexec/deck` (`39` entries; `0` test-only), no `RPATH`/`RUNPATH`, zero `/usr/local` strings
+  - `ldd` resolution: `0` mismatches vs `/usr/libexec/deck` (`88/88` for `test-battery-info`, `140/140` for `/var/tmp/deck-build-usr/src/deck`), zero missing or non-system paths
+- `/usr/libexec/deck` unchanged and pre-fix (`e32420dcb7d12c32d74b5fc7e6007512d9a00579a6c808d2cdb7e7b0b8a8b174`, `supply_connected=0`, `apply_upower_state=0`) until a root operator runs step 2.
