@@ -37,6 +37,7 @@ enum {
   PROP_PRESENT,
   PROP_ENABLED,
   PROP_OPERATOR,
+  PROP_REG_STATE,
   PROP_LAST_PROP,
 };
 static GParamSpec *props[PROP_LAST_PROP];
@@ -60,6 +61,7 @@ typedef struct _PhoshWWanMM {
   gboolean                        present;
   gboolean                        enabled;
   char                           *operator;
+  PhoshWWanRegState               reg_state;
 
   GListStore                     *cbms;
 } PhoshWWanMM;
@@ -121,6 +123,53 @@ phosh_wwan_mm_update_access_tec (PhoshWWanMM *self)
   self->access_tec = phosh_wwan_mm_user_friendly_access_tec (access_tec);
   g_debug ("Access tec is %s", self->access_tec);
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_ACCESS_TEC]);
+}
+
+
+static PhoshWWanRegState
+phosh_wwan_mm_map_reg_state (MMModem3gppRegistrationState state)
+{
+  switch (state) {
+  case MM_MODEM_3GPP_REGISTRATION_STATE_IDLE:
+    return PHOSH_WWAN_REG_STATE_IDLE;
+  case MM_MODEM_3GPP_REGISTRATION_STATE_SEARCHING:
+    return PHOSH_WWAN_REG_STATE_SEARCHING;
+  case MM_MODEM_3GPP_REGISTRATION_STATE_DENIED:
+    return PHOSH_WWAN_REG_STATE_DENIED;
+  case MM_MODEM_3GPP_REGISTRATION_STATE_EMERGENCY_ONLY:
+    return PHOSH_WWAN_REG_STATE_EMERGENCY_ONLY;
+  case MM_MODEM_3GPP_REGISTRATION_STATE_HOME:
+  case MM_MODEM_3GPP_REGISTRATION_STATE_ROAMING:
+  case MM_MODEM_3GPP_REGISTRATION_STATE_HOME_SMS_ONLY:
+  case MM_MODEM_3GPP_REGISTRATION_STATE_ROAMING_SMS_ONLY:
+  case MM_MODEM_3GPP_REGISTRATION_STATE_HOME_CSFB_NOT_PREFERRED:
+  case MM_MODEM_3GPP_REGISTRATION_STATE_ROAMING_CSFB_NOT_PREFERRED:
+  case MM_MODEM_3GPP_REGISTRATION_STATE_ATTACHED_RLOS:
+    return PHOSH_WWAN_REG_STATE_REGISTERED;
+  case MM_MODEM_3GPP_REGISTRATION_STATE_UNKNOWN:
+  default:
+    return PHOSH_WWAN_REG_STATE_UNKNOWN;
+  }
+}
+
+
+static void
+phosh_wwan_mm_update_reg_state (PhoshWWanMM *self)
+{
+  MMModem3gppRegistrationState mm_state;
+  PhoshWWanRegState reg_state;
+
+  g_return_if_fail (self);
+  g_return_if_fail (self->modem_3gpp);
+
+  mm_state = mm_modem_3gpp_get_registration_state (self->modem_3gpp);
+  reg_state = phosh_wwan_mm_map_reg_state (mm_state);
+  g_debug ("Registration state is %d (mm: %d)", reg_state, mm_state);
+
+  if (self->reg_state != reg_state) {
+    self->reg_state = reg_state;
+    g_object_notify_by_pspec (G_OBJECT (self), props[PROP_REG_STATE]);
+  }
 }
 
 
@@ -250,6 +299,8 @@ on_3gpp_props_changed (MmGdbusModem *proxy,
     g_debug ("WWAN 3gpp property %s changed", property);
     if (g_strcmp0 (property, "OperatorName") == 0) {
       phosh_wwan_mm_update_operator (self);
+    } else if (g_strcmp0 (property, "RegistrationState") == 0) {
+      phosh_wwan_mm_update_reg_state (self);
     }
   }
 }
@@ -284,6 +335,9 @@ phosh_wwan_mm_get_property (GObject    *object,
     break;
   case PROP_OPERATOR:
     g_value_set_string (value, self->operator);
+    break;
+  case PROP_REG_STATE:
+    g_value_set_uint (value, self->reg_state);
     break;
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
@@ -332,6 +386,9 @@ phosh_wwan_mm_destroy_modem (PhoshWWanMM *self)
 
   g_clear_pointer (&self->operator, g_free);
   g_object_notify_by_pspec (G_OBJECT (self), props[PROP_OPERATOR]);
+
+  self->reg_state = PHOSH_WWAN_REG_STATE_UNKNOWN;
+  g_object_notify_by_pspec (G_OBJECT (self), props[PROP_REG_STATE]);
 }
 
 
@@ -346,6 +403,7 @@ modem_init_3gpp (PhoshWWanMM *self, MMObject *object)
                     G_CALLBACK (on_3gpp_props_changed),
                     self);
   phosh_wwan_mm_update_operator (self);
+  phosh_wwan_mm_update_reg_state (self);
 }
 
 
@@ -644,6 +702,9 @@ phosh_wwan_mm_class_init (PhoshWWanMMClass *klass)
 
   g_object_class_override_property (object_class, PROP_OPERATOR, "operator");
   props[PROP_OPERATOR] = g_object_class_find_property (object_class, "operator");
+
+  g_object_class_override_property (object_class, PROP_REG_STATE, "registration-state");
+  props[PROP_REG_STATE] = g_object_class_find_property (object_class, "registration-state");
 }
 
 
@@ -738,6 +799,19 @@ phosh_wwan_mm_get_operator (PhoshWWan *phosh_wwan)
 }
 
 
+static PhoshWWanRegState
+phosh_wwan_mm_get_reg_state (PhoshWWan *phosh_wwan)
+{
+  PhoshWWanMM *self;
+
+  g_return_val_if_fail (PHOSH_IS_WWAN_MM (phosh_wwan), PHOSH_WWAN_REG_STATE_UNKNOWN);
+
+  self = PHOSH_WWAN_MM (phosh_wwan);
+
+  return self->reg_state;
+}
+
+
 static void
 phosh_wwan_mm_interface_init (PhoshWWanInterface *iface)
 {
@@ -748,6 +822,7 @@ phosh_wwan_mm_interface_init (PhoshWWanInterface *iface)
   iface->is_present = phosh_wwan_mm_is_present;
   iface->is_enabled = phosh_wwan_mm_is_enabled;
   iface->get_operator = phosh_wwan_mm_get_operator;
+  iface->get_reg_state = phosh_wwan_mm_get_reg_state;
 }
 
 

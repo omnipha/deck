@@ -136,7 +136,12 @@ signal_quality_icon_name (guint quality, gboolean data_enabled)
 
 
 static void
-update_info (PhoshWWanInfo *self, gboolean present, gboolean has_sim, gboolean unlocked)
+update_info (PhoshWWanInfo     *self,
+             gboolean           present,
+             gboolean           has_sim,
+             gboolean           unlocked,
+             gboolean           enabled,
+             PhoshWWanRegState  reg_state)
 {
   const char *info;
 
@@ -151,11 +156,28 @@ update_info (PhoshWWanInfo *self, gboolean present, gboolean has_sim, gboolean u
   } else if (!unlocked) {
     /* Translators: Cellular SIM card is locked and requires a PIN */
     info = _("SIM locked");
+  } else if (!enabled) {
+    /* Translators: Refers to the cellular wireless network */
+    info = _("Cellular");
+  } else if (reg_state == PHOSH_WWAN_REG_STATE_DENIED) {
+    /* Translators: Cellular network registration was denied */
+    info = _("Reg. denied");
+  } else if (reg_state == PHOSH_WWAN_REG_STATE_SEARCHING) {
+    /* Translators: Modem is searching for a cellular network */
+    info = _("Searching…");
+  } else if (reg_state == PHOSH_WWAN_REG_STATE_IDLE) {
+    /* Translators: Modem is enabled but not registered to any network */
+    info = _("No service");
   } else {
     info = phosh_wwan_get_operator (self->wwan);
     if (!info || !g_strcmp0 (info, "")) {
-      /* Translators: Refers to the cellular wireless network */
-      info = _("Cellular");
+      if (reg_state == PHOSH_WWAN_REG_STATE_EMERGENCY_ONLY) {
+        /* Translators: Cellular network only allows emergency calls */
+        info = _("Emergency only");
+      } else {
+        /* Translators: Refers to the cellular wireless network */
+        info = _("Cellular");
+      }
     }
   }
 
@@ -173,15 +195,17 @@ update_icon_data (PhoshWWanInfo *self, GParamSpec *pspec, PhoshWWan *wwan)
   const char *tooltip = NULL;
   const char *access_tec;
   gboolean present, has_sim, unlocked, enabled, data_enabled;
+  PhoshWWanRegState reg_state;
 
   g_return_if_fail (PHOSH_IS_WWAN_INFO (self));
   present = phosh_wwan_is_present (self->wwan);
   has_sim = present && phosh_wwan_has_sim (self->wwan);
   unlocked = has_sim && phosh_wwan_is_unlocked (self->wwan);
   enabled = present && phosh_wwan_is_enabled (self->wwan);
+  reg_state = enabled ? phosh_wwan_get_reg_state (self->wwan) : PHOSH_WWAN_REG_STATE_UNKNOWN;
 
-  g_debug ("Updating wwan present: %d, sim: %d, unlocked: %d, enabled: %d",
-           present, has_sim, unlocked, enabled);
+  g_debug ("Updating wwan present: %d, sim: %d, unlocked: %d, enabled: %d, reg: %d",
+           present, has_sim, unlocked, enabled, reg_state);
   if (present != self->present) {
     self->present = present;
     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_PRESENT]);
@@ -204,6 +228,18 @@ update_icon_data (PhoshWWanInfo *self, GParamSpec *pspec, PhoshWWan *wwan)
   } else if (!enabled) {
     icon_name = "network-cellular-disabled-symbolic";
     tooltip = _("Cellular off");
+  } else if (reg_state == PHOSH_WWAN_REG_STATE_DENIED) {
+    icon_name = "network-cellular-no-route-symbolic";
+    detail_text = _("Denied");
+    tooltip = _("Registration denied");
+  } else if (reg_state == PHOSH_WWAN_REG_STATE_SEARCHING) {
+    icon_name = "network-cellular-acquiring-symbolic";
+    detail_text = _("Searching");
+    tooltip = _("Searching for network");
+  } else if (reg_state == PHOSH_WWAN_REG_STATE_IDLE) {
+    icon_name = "network-cellular-offline-symbolic";
+    detail_text = _("No service");
+    tooltip = _("No cellular service");
   }
 
   if (self->enabled != enabled) {
@@ -211,7 +247,7 @@ update_icon_data (PhoshWWanInfo *self, GParamSpec *pspec, PhoshWWan *wwan)
     g_object_notify_by_pspec (G_OBJECT (self), props[PROP_ENABLED]);
   }
 
-  update_info (self, present, has_sim, unlocked);
+  update_info (self, present, has_sim, unlocked, enabled, reg_state);
 
   if (icon_name) {
     phosh_status_icon_set_icon_name (PHOSH_STATUS_ICON (self), icon_name);
@@ -220,6 +256,7 @@ update_icon_data (PhoshWWanInfo *self, GParamSpec *pspec, PhoshWWan *wwan)
       gtk_label_set_text (GTK_LABEL (access_tec_widget), detail_text);
       gtk_widget_set_visible (access_tec_widget, TRUE);
     } else {
+      gtk_label_set_text (GTK_LABEL (access_tec_widget), "");
       gtk_widget_set_visible (access_tec_widget, FALSE);
     }
     return;
@@ -253,15 +290,21 @@ update_icon_data (PhoshWWanInfo *self, GParamSpec *pspec, PhoshWWan *wwan)
 static void
 on_operator_changed (PhoshWWanInfo *self)
 {
-  gboolean present, has_sim, unlocked;
+  gboolean present, has_sim, unlocked, enabled;
+  PhoshWWanRegState reg_state;
 
   g_return_if_fail (PHOSH_IS_WWAN_INFO (self));
   present = phosh_wwan_is_present (self->wwan);
   has_sim = present && phosh_wwan_has_sim (self->wwan);
   unlocked = has_sim && phosh_wwan_is_unlocked (self->wwan);
+  enabled = present && phosh_wwan_is_enabled (self->wwan);
+  reg_state = enabled ? phosh_wwan_get_reg_state (self->wwan) : PHOSH_WWAN_REG_STATE_UNKNOWN;
 
-  update_info (self, present, has_sim, unlocked);
-  if (unlocked && phosh_wwan_is_enabled (self->wwan)) {
+  update_info (self, present, has_sim, unlocked, enabled, reg_state);
+  if (unlocked && enabled &&
+      reg_state != PHOSH_WWAN_REG_STATE_DENIED &&
+      reg_state != PHOSH_WWAN_REG_STATE_SEARCHING &&
+      reg_state != PHOSH_WWAN_REG_STATE_IDLE) {
     gtk_widget_set_tooltip_text (GTK_WIDGET (self),
                                  phosh_status_icon_get_info (PHOSH_STATUS_ICON (self)));
   }
@@ -288,6 +331,7 @@ phosh_wwan_info_constructed (GObject *object)
                               "notify::present",
                               "notify::enabled",
                               "notify::data-enabled",
+                              "notify::registration-state",
                               NULL,
   };
 
