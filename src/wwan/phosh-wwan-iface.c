@@ -96,6 +96,16 @@ phosh_wwan_default_init (PhoshWWanInterface *iface)
     g_param_spec_string ("operator", "", "",
                          NULL,
                          G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS));
+  /**
+   * PhoshWWan:registration-state:
+   *
+   * The 3GPP registration state of the current modem
+   */
+  g_object_interface_install_property (
+    iface,
+    g_param_spec_uint ("registration-state", "", "",
+                       0, PHOSH_WWAN_REG_STATE_EMERGENCY_ONLY, PHOSH_WWAN_REG_STATE_UNKNOWN,
+                       G_PARAM_READABLE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS));
 }
 
 
@@ -187,6 +197,21 @@ phosh_wwan_get_operator (PhoshWWan *self)
 
   iface = PHOSH_WWAN_GET_IFACE (self);
   return iface->get_operator (self);
+}
+
+
+PhoshWWanRegState
+phosh_wwan_get_reg_state (PhoshWWan *self)
+{
+  PhoshWWanInterface *iface;
+
+  g_return_val_if_fail (PHOSH_IS_WWAN (self), PHOSH_WWAN_REG_STATE_UNKNOWN);
+
+  iface = PHOSH_WWAN_GET_IFACE (self);
+  if (iface->get_reg_state == NULL)
+    return PHOSH_WWAN_REG_STATE_UNKNOWN;
+
+  return iface->get_reg_state (self);
 }
 
 

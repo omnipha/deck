@@ -21,6 +21,7 @@ enum {
   PROP_PRESENT,
   PROP_ENABLED,
   PROP_OPERATOR,
+  PROP_REG_STATE,
   PROP_LAST_PROP,
 };
 static GParamSpec *test_wwan_props[PROP_LAST_PROP];
@@ -29,15 +30,16 @@ static GParamSpec *test_wwan_props[PROP_LAST_PROP];
 G_DECLARE_FINAL_TYPE (TestWWan, test_wwan, TEST, WWAN, PhoshWWanManager)
 
 struct _TestWWan {
-  PhoshWWanManager  parent;
+  PhoshWWanManager   parent;
 
-  guint             signal_quality;
-  char             *access_tec;
-  gboolean          unlocked;
-  gboolean          sim;
-  gboolean          present;
-  gboolean          enabled;
-  char             *operator_name;
+  guint              signal_quality;
+  char              *access_tec;
+  gboolean           unlocked;
+  gboolean           sim;
+  gboolean           present;
+  gboolean           enabled;
+  char              *operator_name;
+  PhoshWWanRegState  reg_state;
 };
 
 static void test_wwan_iface_init (PhoshWWanInterface *iface);
@@ -85,6 +87,9 @@ test_wwan_get_property (GObject    *object,
     break;
   case PROP_OPERATOR:
     g_value_set_string (value, self->operator_name);
+    break;
+  case PROP_REG_STATE:
+    g_value_set_uint (value, self->reg_state);
     break;
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
@@ -140,6 +145,10 @@ test_wwan_class_init (TestWWanClass *klass)
   g_object_class_override_property (object_class, PROP_OPERATOR, "operator");
   test_wwan_props[PROP_OPERATOR] =
     g_object_class_find_property (object_class, "operator");
+
+  g_object_class_override_property (object_class, PROP_REG_STATE, "registration-state");
+  test_wwan_props[PROP_REG_STATE] =
+    g_object_class_find_property (object_class, "registration-state");
 }
 
 
@@ -192,6 +201,13 @@ test_wwan_get_operator (PhoshWWan *wwan)
 }
 
 
+static PhoshWWanRegState
+test_wwan_get_reg_state (PhoshWWan *wwan)
+{
+  return TEST_WWAN (wwan)->reg_state;
+}
+
+
 static void
 test_wwan_iface_init (PhoshWWanInterface *iface)
 {
@@ -202,6 +218,7 @@ test_wwan_iface_init (PhoshWWanInterface *iface)
   iface->is_present = test_wwan_is_present;
   iface->is_enabled = test_wwan_is_enabled;
   iface->get_operator = test_wwan_get_operator;
+  iface->get_reg_state = test_wwan_get_reg_state;
 }
 
 
@@ -212,19 +229,21 @@ test_wwan_init (TestWWan *self)
 
 
 static void
-test_wwan_set_state (TestWWan   *self,
-                     gboolean    present,
-                     gboolean    sim,
-                     gboolean    unlocked,
-                     gboolean    enabled,
-                     guint       signal_quality,
-                     const char *access_tec,
-                     const char *operator_name)
+test_wwan_set_state (TestWWan          *self,
+                     gboolean           present,
+                     gboolean           sim,
+                     gboolean           unlocked,
+                     gboolean           enabled,
+                     PhoshWWanRegState  reg_state,
+                     guint              signal_quality,
+                     const char        *access_tec,
+                     const char        *operator_name)
 {
   self->present = present;
   self->sim = sim;
   self->unlocked = unlocked;
   self->enabled = enabled;
+  self->reg_state = reg_state;
   self->signal_quality = signal_quality;
 
   g_free (self->access_tec);
@@ -238,6 +257,7 @@ test_wwan_set_state (TestWWan   *self,
   g_object_notify_by_pspec (G_OBJECT (self), test_wwan_props[PROP_UNLOCKED]);
   g_object_notify_by_pspec (G_OBJECT (self), test_wwan_props[PROP_SIM]);
   g_object_notify_by_pspec (G_OBJECT (self), test_wwan_props[PROP_ENABLED]);
+  g_object_notify_by_pspec (G_OBJECT (self), test_wwan_props[PROP_REG_STATE]);
   g_object_notify_by_pspec (G_OBJECT (self), test_wwan_props[PROP_OPERATOR]);
   g_object_notify_by_pspec (G_OBJECT (self), test_wwan_props[PROP_PRESENT]);
 }
@@ -318,7 +338,7 @@ test_wwan_info_states (void)
   g_clear_pointer (&icon_name, g_free);
 
   /* 2. Modem appears with no SIM (matches mb007) */
-  test_wwan_set_state (stub_wwan, TRUE, FALSE, FALSE, FALSE, 0, NULL, NULL);
+  test_wwan_set_state (stub_wwan, TRUE, FALSE, FALSE, FALSE, PHOSH_WWAN_REG_STATE_UNKNOWN, 0, NULL, NULL);
   g_object_get (indicator, "present", &present, "enabled", &enabled, NULL);
   g_assert_true (present);
   g_assert_false (enabled);
@@ -341,7 +361,7 @@ test_wwan_info_states (void)
   g_clear_pointer (&icon_name, g_free);
 
   /* 3. Modem present, SIM inserted but locked */
-  test_wwan_set_state (stub_wwan, TRUE, TRUE, FALSE, FALSE, 0, NULL, NULL);
+  test_wwan_set_state (stub_wwan, TRUE, TRUE, FALSE, FALSE, PHOSH_WWAN_REG_STATE_UNKNOWN, 0, NULL, NULL);
   icon_name = phosh_status_icon_get_icon_name (PHOSH_STATUS_ICON (indicator));
   g_assert_cmpstr (icon_name, ==, "auth-sim-locked-symbolic");
   g_clear_pointer (&icon_name, g_free);
@@ -350,17 +370,70 @@ test_wwan_info_states (void)
   g_assert_cmpstr (gtk_label_get_text (qs_label), ==, "SIM locked");
 
   /* 4. Modem present, SIM unlocked, disabled */
-  test_wwan_set_state (stub_wwan, TRUE, TRUE, TRUE, FALSE, 0, NULL, NULL);
+  test_wwan_set_state (stub_wwan, TRUE, TRUE, TRUE, FALSE, PHOSH_WWAN_REG_STATE_IDLE, 0, NULL, NULL);
   icon_name = phosh_status_icon_get_icon_name (PHOSH_STATUS_ICON (indicator));
   g_assert_cmpstr (icon_name, ==, "network-cellular-disabled-symbolic");
   g_clear_pointer (&icon_name, g_free);
   g_assert_false (gtk_widget_get_visible (extra));
+  g_assert_cmpstr (gtk_label_get_text (GTK_LABEL (extra)), ==, "");
+  tooltip = gtk_widget_get_tooltip_text (indicator);
+  g_assert_cmpstr (tooltip, ==, "Cellular off");
+  g_clear_pointer (&tooltip, g_free);
   g_assert_true (gtk_widget_get_sensitive (GTK_WIDGET (qs)));
   g_assert_false (phosh_quick_setting_get_active (qs));
   g_assert_cmpstr (gtk_label_get_text (qs_label), ==, "Cellular");
 
-  /* 5. Modem present, SIM ready, registered and enabled */
-  test_wwan_set_state (stub_wwan, TRUE, TRUE, TRUE, TRUE, 75, "4G", "TestNet");
+  /* 5. Modem enabled, registration idle / no service */
+  test_wwan_set_state (stub_wwan, TRUE, TRUE, TRUE, TRUE, PHOSH_WWAN_REG_STATE_IDLE, 0, NULL, NULL);
+  icon_name = phosh_status_icon_get_icon_name (PHOSH_STATUS_ICON (indicator));
+  g_assert_cmpstr (icon_name, ==, "network-cellular-offline-symbolic");
+  g_clear_pointer (&icon_name, g_free);
+  g_assert_true (gtk_widget_get_visible (extra));
+  g_assert_cmpstr (gtk_label_get_text (GTK_LABEL (extra)), ==, "No service");
+  g_assert_cmpstr (phosh_status_icon_get_info (PHOSH_STATUS_ICON (indicator)), ==, "No service");
+  tooltip = gtk_widget_get_tooltip_text (indicator);
+  g_assert_cmpstr (tooltip, ==, "No cellular service");
+  g_clear_pointer (&tooltip, g_free);
+  g_assert_true (phosh_quick_setting_get_active (qs));
+  g_assert_cmpstr (gtk_label_get_text (qs_label), ==, "No service");
+
+  /* 6. Modem enabled, searching */
+  test_wwan_set_state (stub_wwan, TRUE, TRUE, TRUE, TRUE, PHOSH_WWAN_REG_STATE_SEARCHING, 0, NULL, NULL);
+  icon_name = phosh_status_icon_get_icon_name (PHOSH_STATUS_ICON (indicator));
+  g_assert_cmpstr (icon_name, ==, "network-cellular-acquiring-symbolic");
+  g_clear_pointer (&icon_name, g_free);
+  g_assert_true (gtk_widget_get_visible (extra));
+  g_assert_cmpstr (gtk_label_get_text (GTK_LABEL (extra)), ==, "Searching");
+  g_assert_cmpstr (phosh_status_icon_get_info (PHOSH_STATUS_ICON (indicator)), ==, "Searching…");
+  tooltip = gtk_widget_get_tooltip_text (indicator);
+  g_assert_cmpstr (tooltip, ==, "Searching for network");
+  g_clear_pointer (&tooltip, g_free);
+  g_assert_cmpstr (gtk_label_get_text (qs_label), ==, "Searching…");
+
+  /* 7. Modem enabled, registration denied (matches mb007 MM Reject #2) */
+  test_wwan_set_state (stub_wwan, TRUE, TRUE, TRUE, TRUE, PHOSH_WWAN_REG_STATE_DENIED, 0, NULL, NULL);
+  icon_name = phosh_status_icon_get_icon_name (PHOSH_STATUS_ICON (indicator));
+  g_assert_cmpstr (icon_name, ==, "network-cellular-no-route-symbolic");
+  g_clear_pointer (&icon_name, g_free);
+  g_assert_true (gtk_widget_get_visible (extra));
+  g_assert_cmpstr (gtk_label_get_text (GTK_LABEL (extra)), ==, "Denied");
+  g_assert_cmpstr (phosh_status_icon_get_info (PHOSH_STATUS_ICON (indicator)), ==, "Reg. denied");
+  tooltip = gtk_widget_get_tooltip_text (indicator);
+  g_assert_cmpstr (tooltip, ==, "Registration denied");
+  g_clear_pointer (&tooltip, g_free);
+  g_assert_true (phosh_quick_setting_get_active (qs));
+  g_assert_cmpstr (gtk_label_get_text (qs_label), ==, "Reg. denied");
+
+  /* 8. Modem enabled, emergency calls only without operator */
+  test_wwan_set_state (stub_wwan, TRUE, TRUE, TRUE, TRUE, PHOSH_WWAN_REG_STATE_EMERGENCY_ONLY, 50, "4G", NULL);
+  icon_name = phosh_status_icon_get_icon_name (PHOSH_STATUS_ICON (indicator));
+  g_assert_cmpstr (icon_name, ==, "network-cellular-no-data-signal-ok-symbolic");
+  g_clear_pointer (&icon_name, g_free);
+  g_assert_cmpstr (phosh_status_icon_get_info (PHOSH_STATUS_ICON (indicator)), ==, "Emergency only");
+  g_assert_cmpstr (gtk_label_get_text (qs_label), ==, "Emergency only");
+
+  /* 9. Modem present, SIM ready, registered and enabled */
+  test_wwan_set_state (stub_wwan, TRUE, TRUE, TRUE, TRUE, PHOSH_WWAN_REG_STATE_REGISTERED, 75, "4G", "TestNet");
   g_object_get (indicator, "present", &present, "enabled", &enabled, NULL);
   g_assert_true (present);
   g_assert_true (enabled);
@@ -376,8 +449,8 @@ test_wwan_info_states (void)
   g_assert_true (phosh_quick_setting_get_active (qs));
   g_assert_cmpstr (gtk_label_get_text (qs_label), ==, "TestNet");
 
-  /* 6. Modem disappears again (e.g. ModemManager stopped) */
-  test_wwan_set_state (stub_wwan, FALSE, FALSE, FALSE, FALSE, 0, NULL, NULL);
+  /* 10. Modem disappears again (e.g. ModemManager stopped) */
+  test_wwan_set_state (stub_wwan, FALSE, FALSE, FALSE, FALSE, PHOSH_WWAN_REG_STATE_UNKNOWN, 0, NULL, NULL);
   g_object_get (indicator, "present", &present, "enabled", &enabled, NULL);
   g_assert_false (present);
   g_assert_false (enabled);

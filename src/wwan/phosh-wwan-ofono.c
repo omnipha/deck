@@ -35,6 +35,7 @@ enum {
   PHOSH_WWAN_OFONO_PROP_PRESENT,
   PHOSH_WWAN_OFONO_PROP_ENABLED,
   PHOSH_WWAN_OFONO_PROP_OPERATOR,
+  PHOSH_WWAN_OFONO_PROP_REG_STATE,
   PHOSH_WWAN_OFONO_PROP_LAST_PROP,
 };
 
@@ -58,6 +59,7 @@ typedef struct _PhoshWWanOfono {
   gboolean                           sim;
   gboolean                           present;
   char                              *operator;
+  PhoshWWanRegState                  reg_state;
 } PhoshWWanOfono;
 
 
@@ -180,6 +182,32 @@ phosh_wwan_ofono_update_present (PhoshWWanOfono *self, gboolean present)
 
 
 static void
+phosh_wwan_ofono_update_reg_state (PhoshWWanOfono *self, GVariant *v)
+{
+  const char *status;
+  PhoshWWanRegState reg_state = PHOSH_WWAN_REG_STATE_UNKNOWN;
+
+  g_return_if_fail (self);
+  g_return_if_fail (v);
+
+  status = g_variant_get_string (v, NULL);
+  if (g_strcmp0 (status, "registered") == 0 || g_strcmp0 (status, "roaming") == 0)
+    reg_state = PHOSH_WWAN_REG_STATE_REGISTERED;
+  else if (g_strcmp0 (status, "searching") == 0)
+    reg_state = PHOSH_WWAN_REG_STATE_SEARCHING;
+  else if (g_strcmp0 (status, "denied") == 0)
+    reg_state = PHOSH_WWAN_REG_STATE_DENIED;
+  else if (g_strcmp0 (status, "unregistered") == 0)
+    reg_state = PHOSH_WWAN_REG_STATE_IDLE;
+
+  if (self->reg_state != reg_state) {
+    self->reg_state = reg_state;
+    g_object_notify (G_OBJECT (self), "registration-state");
+  }
+}
+
+
+static void
 phosh_wwan_ofono_dbus_netreg_update_prop (PhoshDBusOfonoNetworkRegistration *proxy,
                                           const char                        *property,
                                           GVariant                          *value,
@@ -192,6 +220,8 @@ phosh_wwan_ofono_dbus_netreg_update_prop (PhoshDBusOfonoNetworkRegistration *pro
     phosh_wwan_ofono_update_access_tec (self, value);
   else if (g_strcmp0 (property, "Name") == 0)
     phosh_wwan_ofono_update_operator (self, value);
+  else if (g_strcmp0 (property, "Status") == 0)
+    phosh_wwan_ofono_update_reg_state (self, value);
 }
 
 
@@ -270,6 +300,9 @@ phosh_wwan_ofono_get_property (GObject    *object,
   case PHOSH_WWAN_OFONO_PROP_OPERATOR:
     g_value_set_string (value, self->operator);
     break;
+  case PHOSH_WWAN_OFONO_PROP_REG_STATE:
+    g_value_set_uint (value, self->reg_state);
+    break;
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID (object, property_id, pspec);
     break;
@@ -311,6 +344,9 @@ phosh_wwan_ofono_destroy_modem (PhoshWWanOfono *self)
 
   g_clear_pointer (&self->operator, g_free);
   g_object_notify (G_OBJECT (self), "operator");
+
+  self->reg_state = PHOSH_WWAN_REG_STATE_UNKNOWN;
+  g_object_notify (G_OBJECT (self), "registration-state");
 }
 
 
@@ -617,6 +653,9 @@ phosh_wwan_ofono_class_init (PhoshWWanOfonoClass *klass)
   g_object_class_override_property (object_class,
                                     PHOSH_WWAN_OFONO_PROP_OPERATOR,
                                     "operator");
+  g_object_class_override_property (object_class,
+                                    PHOSH_WWAN_OFONO_PROP_REG_STATE,
+                                    "registration-state");
 }
 
 
@@ -707,6 +746,19 @@ phosh_wwan_ofono_get_operator (PhoshWWan *phosh_wwan)
 }
 
 
+static PhoshWWanRegState
+phosh_wwan_ofono_get_reg_state (PhoshWWan *phosh_wwan)
+{
+  PhoshWWanOfono *self;
+
+  g_return_val_if_fail (PHOSH_IS_WWAN_OFONO (phosh_wwan), PHOSH_WWAN_REG_STATE_UNKNOWN);
+
+  self = PHOSH_WWAN_OFONO (phosh_wwan);
+
+  return self->reg_state;
+}
+
+
 static void
 phosh_wwan_ofono_interface_init (PhoshWWanInterface *iface)
 {
@@ -717,6 +769,7 @@ phosh_wwan_ofono_interface_init (PhoshWWanInterface *iface)
   iface->is_present = phosh_wwan_ofono_is_present;
   iface->is_enabled = phosh_wwan_ofono_is_enabled;
   iface->get_operator = phosh_wwan_ofono_get_operator;
+  iface->get_reg_state = phosh_wwan_ofono_get_reg_state;
 }
 
 
