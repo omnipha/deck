@@ -17,15 +17,49 @@ esac
 UA="Mozilla/5.0 (X11; Linux ${ARCH}; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Mobile Safari/537.36"
 CHROMIUM_BIN="${OMNIPHA_CHROMIUM_BIN:-/usr/bin/chromium}"
 
-# The deck session exports the vendor PowerVR DDK GL/EGL shim and Vulkan ICD.
-# Chromium crashes with them: the browser process segfaults in
-# PVRSRVFreeAppHintState during Vulkan init and the GPU process exits with 11.
-# Run Chromium on Mesa instead. Set OMNIPHA_CHROMIUM_ALLOW_VENDOR_GL=1 to opt out.
+# Use vendor PowerVR DDK GL/EGL/Vulkan by default when pvr_gbm.so is installed
+# (omnipha/linux-mediatek-mt6855#93). Set OMNIPHA_CHROMIUM_FORCE_MESA=1 to opt
+# out to Mesa. OMNIPHA_CHROMIUM_ALLOW_VENDOR_GL is accepted as a no-op alias.
+_omnipha_has_pvr_gbm() {
+    _omnipha_gbm_glob="${OMNIPHA_PVR_GBM_GLOB:-/opt/pvr-ddk-*/shim/gbm/pvr_gbm.so}"
+    for _omnipha_gbm in $_omnipha_gbm_glob; do
+        if [ -f "$_omnipha_gbm" ] && [ -r "$_omnipha_gbm" ]; then
+            unset _omnipha_gbm _omnipha_gbm_glob
+            return 0
+        fi
+    done
+    unset _omnipha_gbm _omnipha_gbm_glob
+    return 1
+}
+
+_omnipha_uses_vendor_gl() {
+    case ":${LD_LIBRARY_PATH:-}:" in
+        *:/opt/pvr-ddk-*) return 0 ;;
+    esac
+    case ":${VK_ICD_FILENAMES:-}:" in
+        *:/opt/pvr-ddk-*) return 0 ;;
+    esac
+    return 1
+}
+
+_omnipha_strip_vendor_gl() {
+    _omnipha_new_ld=$(printf '%s\n' "${LD_LIBRARY_PATH:-}" | tr ':' '\n' | grep -v '^/opt/pvr-ddk-' | paste -sd: - || true)
+    if [ -n "$_omnipha_new_ld" ]; then
+        export LD_LIBRARY_PATH="$_omnipha_new_ld"
+    else
+        unset LD_LIBRARY_PATH
+    fi
+    unset _omnipha_new_ld
+    unset VK_ICD_FILENAMES
+}
+
 _omnipha_exec_chromium() {
-    if [ "${OMNIPHA_CHROMIUM_ALLOW_VENDOR_GL:-0}" != "1" ]; then
-        LD_LIBRARY_PATH=$(printf '%s\n' "${LD_LIBRARY_PATH:-}" | tr ':' '\n' | grep -v '^/opt/pvr-ddk-' | paste -sd: - || true)
-        export LD_LIBRARY_PATH
-        unset VK_ICD_FILENAMES
+    if [ "${OMNIPHA_CHROMIUM_FORCE_MESA:-0}" = "1" ]; then
+        _omnipha_strip_vendor_gl
+    elif _omnipha_uses_vendor_gl && ! _omnipha_has_pvr_gbm; then
+        _omnipha_strip_vendor_gl
+        printf 'omnipha-browser: %s missing, falling back to Mesa\n' \
+            "${OMNIPHA_PVR_GBM_GLOB:-/opt/pvr-ddk-*/shim/gbm/pvr_gbm.so}" >&2
     fi
     exec "$CHROMIUM_BIN" --user-agent="$UA" "$@"
 }

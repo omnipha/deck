@@ -179,6 +179,16 @@ test(
   is_parallel: true,
 )
 
+test(
+  'chromium-vendor-gl-env',
+  sh,
+  args: [
+    meson.project_source_root() / 'contrib/console-ui/chromium/test-vendor-gl-env.sh',
+  ],
+  suite: ['unit'],
+  is_parallel: true,
+)
+
 tests_searchd = ['search-result-meta', 'search-source', 'search-provider']
 
 tests_phoc = [
