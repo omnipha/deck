@@ -215,11 +215,13 @@ EOF
 }
 
 # Reclaim a stale Chromium SingletonLock (and matching SingletonCookie /
-# SingletonSocket) in the given profile directory when the embedded PID in
-# `<hostname>-<PID>` is not alive or the lock target is malformed.
-# Uses `kill -0` under LC_ALL=C: exit 0 or EPERM ("Operation not permitted")
-# counts as alive and keeps all three files untouched; ESRCH ("No such
-# process") removes all three files and logs one line to stderr.
+# SingletonSocket) in the given profile directory when the lock target
+# `<hostname>-<PID>` is malformed, names a different hostname than `uname -n`,
+# or names a PID that is not alive on the current host.
+# When the hostname matches (or `uname -n` is unavailable), uses `kill -0` under
+# LC_ALL=C: exit 0 or EPERM ("Operation not permitted") counts as alive and
+# keeps all three files untouched; ESRCH ("No such process") removes all three
+# files and logs one line to stderr.
 # Missing or unreadable lock files are a silent no-op.
 omnipha_reclaim_stale_singleton_lock() {
     _omnipha_dir="${1:-}"
@@ -279,18 +281,30 @@ omnipha_reclaim_stale_singleton_lock() {
             ;;
     esac
 
+    _omnipha_cur_host=$(uname -n 2>/dev/null || true)
+    if [ -n "$_omnipha_cur_host" ] && [ "$_omnipha_host" != "$_omnipha_cur_host" ]; then
+        rm -f -- "$_omnipha_lock" "$_omnipha_cookie" "$_omnipha_socket" 2>/dev/null || true
+        printf 'omnipha-browser: removed stale SingletonLock (%s, hostname mismatch vs %s) in %s\n' \
+            "$_omnipha_target" "$_omnipha_cur_host" "$_omnipha_dir" >&2
+        unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket \
+            _omnipha_target _omnipha_pid _omnipha_host _omnipha_cur_host
+        return 0
+    fi
+
     _omnipha_krc=0
     _omnipha_kerr=$(LC_ALL=C kill -0 "$_omnipha_pid" 2>&1) || _omnipha_krc=$?
     if [ "$_omnipha_krc" -eq 0 ]; then
         unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket \
-            _omnipha_target _omnipha_pid _omnipha_host _omnipha_kerr _omnipha_krc
+            _omnipha_target _omnipha_pid _omnipha_host _omnipha_cur_host \
+            _omnipha_kerr _omnipha_krc
         return 0
     fi
 
     case "$_omnipha_kerr" in
         *"Operation not permitted"*|*"not permitted"*|*EPERM*)
             unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket \
-                _omnipha_target _omnipha_pid _omnipha_host _omnipha_kerr _omnipha_krc
+                _omnipha_target _omnipha_pid _omnipha_host _omnipha_cur_host \
+                _omnipha_kerr _omnipha_krc
             return 0
             ;;
         *"No such process"*|*ESRCH*)
@@ -304,7 +318,8 @@ omnipha_reclaim_stale_singleton_lock() {
     esac
 
     unset _omnipha_dir _omnipha_lock _omnipha_cookie _omnipha_socket \
-        _omnipha_target _omnipha_pid _omnipha_host _omnipha_kerr _omnipha_krc
+        _omnipha_target _omnipha_pid _omnipha_host _omnipha_cur_host \
+        _omnipha_kerr _omnipha_krc
     return 0
 }
 

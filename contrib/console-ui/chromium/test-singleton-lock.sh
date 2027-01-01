@@ -105,6 +105,11 @@ find_dead_pid() {
 }
 
 DEAD_PID=$(find_dead_pid)
+CUR_HOST=$(uname -n)
+OTHER_HOST="kingkong-11"
+if [ "$CUR_HOST" = "$OTHER_HOST" ]; then
+    OTHER_HOST="oldhost-other"
+fi
 
 . "$SEAT_HELPER"
 
@@ -115,31 +120,79 @@ plant_lock "$d" "mb007-${DEAD_PID}"
 omnipha_reclaim_stale_singleton_lock "$d" 2>"$e"
 assert_removed "dead-pid hostname mismatch" "$d" "$e"
 
-# 1b. Dead PID with multi-hyphen current hostname -> removed
+# 1b. Dead PID with multi-hyphen hostname (other host) -> removed
 d="$TMP_ROOT/dead-multihyphen"
 e="$TMP_ROOT/dead-multihyphen.err"
-plant_lock "$d" "mb007-s10-${DEAD_PID}"
+plant_lock "$d" "${OTHER_HOST}-old-${DEAD_PID}"
 omnipha_reclaim_stale_singleton_lock "$d" 2>"$e"
 assert_removed "dead-pid multi-hyphen hostname" "$d" "$e"
 
-# 2. Self PID (live) -> kept
+# 1c. Dead PID on current hostname -> removed
+d="$TMP_ROOT/dead-curhost"
+e="$TMP_ROOT/dead-curhost.err"
+plant_lock "$d" "${CUR_HOST}-${DEAD_PID}"
+omnipha_reclaim_stale_singleton_lock "$d" 2>"$e"
+assert_removed "dead-pid current hostname" "$d" "$e"
+
+# 1d. Live self PID on other hostname (hostname change / PID reuse) -> removed
+d="$TMP_ROOT/host-mismatch-self"
+e="$TMP_ROOT/host-mismatch-self.err"
+plant_lock "$d" "${OTHER_HOST}-$$"
+omnipha_reclaim_stale_singleton_lock "$d" 2>"$e"
+assert_removed "hostname mismatch live self-pid" "$d" "$e"
+
+# 1e. Foreign-UID live PID 1 on other hostname -> removed
+d="$TMP_ROOT/host-mismatch-pid1"
+e="$TMP_ROOT/host-mismatch-pid1.err"
+plant_lock "$d" "${OTHER_HOST}-1"
+omnipha_reclaim_stale_singleton_lock "$d" 2>"$e"
+assert_removed "hostname mismatch foreign-uid PID 1" "$d" "$e"
+
+# 1f. EPERM live PID on other hostname -> removed
+d="$TMP_ROOT/host-mismatch-eperm"
+e="$TMP_ROOT/host-mismatch-eperm.err"
+plant_lock "$d" "${OTHER_HOST}-4242"
+(
+    kill() {
+        printf 'kill: Operation not permitted\n' >&2
+        return 1
+    }
+    . "$SEAT_HELPER"
+    omnipha_reclaim_stale_singleton_lock "$d"
+) 2>"$e"
+assert_removed "hostname mismatch EPERM pid" "$d" "$e"
+
+# 1g. Failed/empty uname -n falls back to PID check (keeps live lock)
+d="$TMP_ROOT/uname-empty"
+e="$TMP_ROOT/uname-empty.err"
+plant_lock "$d" "${OTHER_HOST}-$$"
+(
+    uname() {
+        return 1
+    }
+    . "$SEAT_HELPER"
+    omnipha_reclaim_stale_singleton_lock "$d"
+) 2>"$e"
+assert_kept "unavailable uname falls back to PID check" "$d" "$e"
+
+# 2. Self PID (live) on current hostname -> kept
 d="$TMP_ROOT/self-pid"
 e="$TMP_ROOT/self-pid.err"
-plant_lock "$d" "mb007-s10-$$"
+plant_lock "$d" "${CUR_HOST}-$$"
 omnipha_reclaim_stale_singleton_lock "$d" 2>"$e"
 assert_kept "self-pid live lock" "$d" "$e"
 
-# 3a. Foreign-UID live lock (PID 1) -> kept
+# 3a. Foreign-UID live lock (PID 1) on current hostname -> kept
 d="$TMP_ROOT/pid1-live"
 e="$TMP_ROOT/pid1-live.err"
-plant_lock "$d" "mb007-s10-1"
+plant_lock "$d" "${CUR_HOST}-1"
 omnipha_reclaim_stale_singleton_lock "$d" 2>"$e"
 assert_kept "foreign-uid PID 1 live lock" "$d" "$e"
 
-# 3b. Explicit EPERM handling (works even when running as root) -> kept
+# 3b. Explicit EPERM handling on current hostname (works even as root) -> kept
 d="$TMP_ROOT/eperm-mock"
 e="$TMP_ROOT/eperm-mock.err"
-plant_lock "$d" "mb007-s10-4242"
+plant_lock "$d" "${CUR_HOST}-4242"
 (
     kill() {
         printf 'kill: Operation not permitted\n' >&2
@@ -191,10 +244,10 @@ printf 'keep\n' > "$d/Preferences"
 omnipha_reclaim_stale_singleton_lock "$d" 2>"$e"
 assert_removed "malformed regular file" "$d" "$e"
 
-# 6. Unknown kill error -> conservative keep
+# 6. Unknown kill error on current hostname -> conservative keep
 d="$TMP_ROOT/unknown-kill"
 e="$TMP_ROOT/unknown-kill.err"
-plant_lock "$d" "mb007-s10-4242"
+plant_lock "$d" "${CUR_HOST}-4242"
 (
     kill() {
         printf 'kill: unexpected error\n' >&2
@@ -227,9 +280,16 @@ OMNIPHA_BROWSER_SEAT_HELPER="$SEAT_HELPER" OMNIPHA_CHROMIUM_BIN="$MOCK_BIN" \
     "$WRAPPER" --user-data-dir "$d" about:blank 2>"$e"
 assert_removed "wrapper --user-data-dir stale" "$d" "$e"
 
+d="$TMP_ROOT/wrapper-host-mismatch"
+e="$TMP_ROOT/wrapper-host-mismatch.err"
+plant_lock "$d" "${OTHER_HOST}-$$"
+OMNIPHA_BROWSER_SEAT_HELPER="$SEAT_HELPER" OMNIPHA_CHROMIUM_BIN="$MOCK_BIN" \
+    "$WRAPPER" "--user-data-dir=$d" about:blank 2>"$e"
+assert_removed "wrapper --user-data-dir= hostname mismatch live pid" "$d" "$e"
+
 d="$TMP_ROOT/wrapper-live"
 e="$TMP_ROOT/wrapper-live.err"
-plant_lock "$d" "mb007-s10-$$"
+plant_lock "$d" "${CUR_HOST}-$$"
 OMNIPHA_BROWSER_SEAT_HELPER="$SEAT_HELPER" OMNIPHA_CHROMIUM_BIN="$MOCK_BIN" \
     "$WRAPPER" "--user-data-dir=$d" about:blank 2>"$e"
 assert_kept "wrapper --user-data-dir= live" "$d" "$e"
@@ -258,9 +318,20 @@ plant_lock "$d" "mb007-${DEAD_PID}"
 ) 2>"$e"
 assert_removed "60-omnipha-mobile default data dir stale" "$d" "$e"
 
+d="$TMP_ROOT/snippet-host-mismatch"
+e="$TMP_ROOT/snippet-host-mismatch.err"
+plant_lock "$d" "${OTHER_HOST}-$$"
+(
+    CHROMIUM_FLAGS=""
+    OMNIPHA_BROWSER_SEAT_HELPER="$SEAT_HELPER"
+    set -- "--user-data-dir=$d" about:blank
+    . "$SNIPPET"
+) 2>"$e"
+assert_removed "60-omnipha-mobile explicit data dir hostname mismatch live pid" "$d" "$e"
+
 d="$TMP_ROOT/snippet-live"
 e="$TMP_ROOT/snippet-live.err"
-plant_lock "$d" "mb007-s10-$$"
+plant_lock "$d" "${CUR_HOST}-$$"
 (
     CHROMIUM_FLAGS=""
     OMNIPHA_BROWSER_SEAT_HELPER="$SEAT_HELPER"
